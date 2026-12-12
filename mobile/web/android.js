@@ -49,8 +49,8 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
    - landscape: two halves, each a stack of its own: at first the player's windows on the left,
      the playlist on the right (it fills its half's height). The page scrolls as one, both
      halves together. The library, lyrics, MilkDrop... open over the right half.
-   A window's title bar dragged up or down moves it in its stack, and in landscape dragged across
-   to the other half; the grab bar under Up Next, the visualizer and the queue sets their
+   A window's title bar held (a short buzz: it lifts), then dragged up or down, moves it in its
+   stack, and in landscape across to the other half; the grab bar under Up Next, the visualizer and the queue sets their
    height. Order, halves and heights are kept. */
 (() => {
   const $ = s => document.querySelector(s);
@@ -133,20 +133,22 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
     }
   }
 
-  // ---- moving windows: a title bar dragged up or down in its stack, or (landscape) across
+  // ---- moving windows: a title bar held for a moment (so a stray swipe or tap moves nothing),
+  // then dragged up or down in its stack, or (landscape) across
   function reorder() {
     addEventListener('pointerdown', e => {
       const title = e.target.closest('.win.classic .title'); if (!title || e.target.closest('.tbtn')) return;
       const w = title.closest('.win'); if (!STACK.includes(w.id)) return;
       const two = wide(), x0 = e.clientX, y0 = e.clientY; let moving = false;
+      const done = () => { clearTimeout(hold); removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); };
+      const hold = setTimeout(() => { moving = true; navigator.vibrate?.(20); w.classList.add('sx-moving'); }, 400);
       const mv = ev => {
         const dx = two ? ev.clientX - x0 : 0, dy = ev.clientY - y0;
-        if (!moving && Math.hypot(dx, dy) < 14) return;
-        if (!moving) { moving = true; w.classList.add('sx-moving'); }
+        if (!moving) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 10) done(); return; }
         w.style.transform = `translate(${dx}px, ${dy}px)`;
       };
       const up = ev => {
-        removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true);
+        done();
         if (!moving) return;
         w.classList.remove('sx-moving'); w.style.transform = '';
         // landscape: the half the finger is over
@@ -210,9 +212,13 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
 (() => {
   let timer = 0, sx = 0, sy = 0, fired = false;
   const cancel = () => { clearTimeout(timer); timer = 0; };
+  // (a held title bar of the stacked windows picks the window up instead: the layout above)
+  const STACKED = '#w-main, #w-eqz, #w-vz, #w-qu, #w-eq, #w-pl';
   addEventListener('pointerdown', e => {
     if (e.pointerType !== 'touch') return;
     fired = false; sx = e.clientX; sy = e.clientY; cancel();
+    const t = e.target.closest('.win.classic .title');
+    if (t && !e.target.closest('.tbtn') && t.closest('.win')?.matches(STACKED)) return;
     const target = e.target;
     timer = setTimeout(() => {
       timer = 0; fired = true;
