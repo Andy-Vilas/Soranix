@@ -42,17 +42,11 @@ html.android #tree .node.grp:has(+ .node[data-id="lf:add-dl"]) { display: none !
 /* landscape: two columns, the stack on the left (scrolls if it's taller than the screen), the
    playlist on the right, full height and staying put; the big windows over the right column */
 html.android.sx-wide #desktop { display: grid; grid-template-columns: var(--sx-left) 1fr; grid-auto-rows: max-content; align-items: start; }
+html.android.sx-wide.sx-nopl #desktop { grid-template-columns: var(--sx-left); justify-content: center; }
 html.android.sx-wide #desktop > .win.classic { grid-column: 1; margin: 0; }
 html.android.sx-wide #w-pl { grid-column: 2 !important; grid-row: 1 / span 30; position: sticky !important; top: 0 !important; }
 html.android.sx-wide #w-pl .zoom { zoom: var(--pz, var(--z)); }
 html.android.sx-wide .win.lib { left: var(--sx-left) !important; width: calc(100vw - var(--sx-left)) !important; top: 0 !important; height: 100% !important; }
-/* landscape, flowed (android.js flowPlan: everything fits on the screen): each window in its place */
-html.android.sx-wide.sx-flow #desktop { display: block; }
-html.android.sx-wide.sx-flow #desktop > .win.classic { position: absolute !important; left: var(--sx-x, 0px) !important; top: var(--sx-y, 0px) !important; margin: 0; }
-html.android.sx-wide.sx-flow #sx-split { display: none !important; }
-#sx-split { display: none; }
-html.android.sx-wide #sx-split { display: block; position: fixed; top: 0; bottom: 0; left: calc(var(--sx-left) - 7px); width: 14px; z-index: 40; touch-action: none; }
-html.android.sx-wide #sx-split::after { content: ''; position: absolute; top: 50%; left: 5px; width: 4px; height: 56px; margin-top: -28px; border-radius: 2px; background: #ffffff40; }
 /* the grab bar under Up Next, the visualizer and the queue: drag it to set their height */
 html.android .sx-grip { height: 16px; margin-top: -4px; touch-action: none; position: relative; }
 html.android .sx-grip::after { content: ''; position: absolute; left: 50%; top: 6px; width: 48px; height: 4px; margin-left: -24px; border-radius: 2px; background: #ffffff38; }

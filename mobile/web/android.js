@@ -46,76 +46,30 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
 
 /* The phone layout (with android.css). The classic windows stand in a stack, zoomed to fit:
    - portrait: one column, the screen's width; the playlist takes the height that's left;
-   - landscape: two columns: the stack on the left, the playlist (and the library, lyrics,
-     MilkDrop...) on the right, full height; the line between them can be dragged.
+   - landscape: two halves: the stack on the left (scrolling), the playlist (and the library,
+     lyrics, MilkDrop...) on the right, full height.
    A window's title bar dragged up or down moves it in the stack; the grab bar under Up Next, the
-   visualizer and the queue sets their height. Order, heights and the column line are kept. */
+   visualizer and the queue sets their height. Order and heights are kept. */
 (() => {
   const $ = s => document.querySelector(s);
   const KEY = 'sx-layout';
   const STACK = ['w-main', 'w-eqz', 'w-vz', 'w-qu', 'w-eq', 'w-pl'];
   // the part of each window that grows or shrinks (in drawn pixels), and its smallest size
   const GROW = { 'w-eq': ['#upn-list', 40], 'w-vz': ['#vz-cv', 40], 'w-qu': ['#qu-list', 33] };
-  const L = (() => { try { return Object.assign({ order: STACK.slice(), heights: {}, split: 0.46 }, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { return { order: STACK.slice(), heights: {}, split: 0.46 }; } })();
+  const L = (() => { try { return Object.assign({ order: STACK.slice(), heights: {} }, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { return { order: STACK.slice(), heights: {} }; } })();
   for (const id of STACK) if (!L.order.includes(id)) L.order.push(id);
   const save = () => localStorage.setItem(KEY, JSON.stringify(L));
   const wide = () => innerWidth > innerHeight * 1.15;   // (landscape: two columns)
   const shown = id => { const w = document.getElementById(id); return w && !w.classList.contains('hidden'); };
 
-  // Landscape, flowed: the open windows (in your order) go down columns no taller than the screen,
-  // as big as that allows (the largest size, in steps, at which all of them fit); the playlist,
-  // if it's open, takes a column of its own on the right, full height. A short, wide screen (a
-  // phone on its side) gets two or three columns; when nothing fits even at the normal size (a
-  // small tablet), it's null, and the stack and playlist split the screen as before.
-  function flowPlan(W, H, zNow) {
-    const plOn = shown('w-pl');
-    const items = L.order.filter(id => id !== 'w-pl' && shown(id)).map(id => [id, document.getElementById(id).offsetHeight / zNow]);
-    if (!items.length) return null;
-    for (let z = Math.min(W / 275, 4); z >= 1; z -= 0.02) {
-      const colW = 275 * z, cols = Math.floor(W / colW) - (plOn ? 1 : 0), cap = H / z;
-      if (cols < 1) continue;
-      const pos = {}; let col = 0, y = 0, ok = true;
-      for (const [id, h] of items) {
-        if (y > 0 && y + h > cap + 0.5) { col++; y = 0; }
-        if (col >= cols || h > cap + 0.5) { ok = false; break; }
-        pos[id] = [col, y]; y += h;
-      }
-      if (ok) return { z, colW, used: col + 1, pos, plOn };
-    }
-    return null;
-  }
-
   function fit() {
     const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
     const two = wide(), root = document.documentElement;
     root.classList.toggle('sx-wide', two);
-    const plan = two ? flowPlan(W, H, parseFloat(root.style.getPropertyValue('--z')) || 1) : null;
-    root.classList.toggle('sx-flow', !!plan);
-    if (plan) {
-      const { z, colW, used, pos, plOn } = plan;
-      const stackW = Math.round(used * colW);
-      // (no playlist: the columns sit in the middle)
-      const x0 = plOn ? 0 : Math.round((W - stackW) / 2);
-      root.style.setProperty('--z', z.toFixed(4));
-      root.style.setProperty('--sx-left', (plOn ? stackW : W) + 'px');
-      for (const [id, [sel]] of Object.entries(GROW)) { const el = $(sel), h = L.heights[id]; if (el && h) el.style.height = h + 'px'; }
-      for (const id of STACK) {
-        const w = document.getElementById(id); if (!w || !pos[id]) continue;
-        w.style.setProperty('--sx-x', Math.round(x0 + pos[id][0] * colW) + 'px');
-        w.style.setProperty('--sx-y', Math.round(pos[id][1] * z) + 'px');
-      }
-      root.style.setProperty('--sx-top', '0px');
-      const list = $('#pllist'), pl = $('#w-pl'), pz = $('#w-pl .zoom');
-      if (!plOn || !list || !pl) return;
-      const pw = W - stackW, pzoom = Math.max(1, Math.min(z, pw / 275));
-      pl.style.setProperty('--sx-x', stackW + 'px'); pl.style.setProperty('--sx-y', '0px');
-      pl.style.setProperty('--pz', pzoom.toFixed(4));
-      if (pz) pz.style.width = Math.floor(pw / pzoom) + 'px';
-      const chrome = pl.offsetHeight - list.offsetHeight * pzoom;
-      list.style.height = Math.max(58, Math.floor((H - chrome) / pzoom)) + 'px';
-      return;
-    }
-    const left = two ? Math.round(Math.max(0.28, Math.min(0.7, L.split)) * W) : W;
+    // (landscape: the stack is half the screen's width, scaled to it, and scrolls; the playlist
+    //  has the other half, or the stack sits in the middle when the playlist is closed)
+    root.classList.toggle('sx-nopl', two && !shown('w-pl'));
+    const left = two ? Math.round(W / 2) : W;
     const z = Math.max(1, left / 275);
     root.style.setProperty('--z', z.toFixed(4));
     root.style.setProperty('--sx-left', left + 'px');
@@ -144,7 +98,7 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
     }
   }
 
-  // ---- grab bars (height) and the column line (landscape)
+  // ---- grab bars (height)
   function grips() {
     for (const [id, [sel, min]] of Object.entries(GROW)) {
       const w = document.getElementById(id); if (!w || w.querySelector('.sx-grip')) continue;
@@ -157,16 +111,6 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
         const mv = ev => { L.heights[id] = Math.max(min, Math.round(h0 + (ev.clientY - y0) / z)); el.style.height = L.heights[id] + 'px'; fit(); };
         const up = () => { g.removeEventListener('pointermove', mv); save(); fit(); dispatchEvent(new Event('resize')); };
         g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up, { once: true }); g.addEventListener('pointercancel', up, { once: true });
-      });
-    }
-    if (!$('#sx-split')) {
-      const sp = document.createElement('div'); sp.id = 'sx-split'; sp.title = 'Drag to change the columns';
-      document.body.appendChild(sp);
-      sp.addEventListener('pointerdown', e => {
-        e.preventDefault(); sp.setPointerCapture(e.pointerId);
-        const mv = ev => { L.split = Math.max(0.28, Math.min(0.7, ev.clientX / innerWidth)); fit(); };
-        const up = () => { sp.removeEventListener('pointermove', mv); save(); fit(); dispatchEvent(new Event('resize')); };
-        sp.addEventListener('pointermove', mv); sp.addEventListener('pointerup', up, { once: true }); sp.addEventListener('pointercancel', up, { once: true });
       });
     }
   }
