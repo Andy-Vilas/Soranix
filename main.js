@@ -24,7 +24,9 @@ const APP_EXE = process.env.APPIMAGE || process.execPath;
 // Portable mode: if a "data" folder or "portable.txt" sits next to the executable (or SORANIX_PORTABLE=1),
 // keep all logins, cache, sessions, logs, and crash dumps inside that "data" folder instead of %APPDATA%\Soranix.
 const IS_PORTABLE = (() => {
-  const exeDir = path.dirname(APP_EXE);
+  const exeDir = IS_MAC && /\/Contents\/MacOS\/[^/]+$/.test(APP_EXE)
+    ? path.resolve(path.dirname(APP_EXE), '../../..')
+    : path.dirname(APP_EXE);
   const dataDir = path.join(exeDir, 'data');
   if (process.env.SORANIX_PORTABLE === '1' || fs.existsSync(dataDir) || fs.existsSync(path.join(exeDir, 'portable.txt'))) {
     try {
@@ -33,6 +35,7 @@ const IS_PORTABLE = (() => {
       app.setPath('sessionData', dataDir);
       app.setPath('logs', path.join(dataDir, 'logs'));
       app.setPath('crashDumps', path.join(dataDir, 'crashDumps'));
+      process.env.SORANIX_PORTABLE = '1';
       return true;
     } catch {}
   }
@@ -905,8 +908,8 @@ app.whenReady().then(async () => {
   // Open when Windows starts: Windows' own list of apps to start at sign-in (Task Manager >
   // Startup apps shows it too); started that way Soranix waits in the tray if that's on
   // (Linux: a file in ~/.config/autostart, mac-linux.js)
-  const setLogin = on => (IS_LINUX ? PORTED.setLogin(on) : app.setLoginItemSettings({ openAtLogin: on, path: process.execPath, args: loginArgs() }));
-  const loginOn = () => (IS_LINUX ? PORTED.loginOn() : !!app.getLoginItemSettings({ path: process.execPath, args: loginArgs() }).openAtLogin);
+  const setLogin = on => (IS_PORTABLE ? undefined : IS_LINUX ? PORTED.setLogin(on) : app.setLoginItemSettings({ openAtLogin: on, path: process.execPath, args: loginArgs() }));
+  const loginOn = () => (IS_PORTABLE ? false : IS_LINUX ? PORTED.loginOn() : !!app.getLoginItemSettings({ path: process.execPath, args: loginArgs() }).openAtLogin);
   const loginArgs = () => (app.isPackaged ? ['--tray'] : [ROOT, '--tray']);
   ipcMain.handle('tray', (_e, change) => {
     if (change && typeof change === 'object') {
@@ -2156,7 +2159,7 @@ app.whenReady().then(async () => {
       const j = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'downloads.json'), 'utf8'));
       if (j?.folder) return lfNorm(j.folder);
     } catch {}
-    return path.join(app.getPath('music'), 'Soranix Downloads');
+    return IS_PORTABLE ? path.join(app.getPath('userData'), 'Downloads') : path.join(app.getPath('music'), 'Soranix Downloads');
   };
   const lfWalkDir = (dir, out) => {
     let entries;
@@ -2528,6 +2531,7 @@ app.whenReady().then(async () => {
   const spCmdNow = async () => { const o = await reg(['query', SP_CMD, '/ve']); return o ? (o.match(/REG_(?:EXPAND_)?SZ\s+(.*)/) || [])[1]?.trim() || '' : ''; };
   const spMine = () => `"${process.execPath}"${app.isPackaged ? '' : ` "${ROOT}"`} "%1"`;
   ipcMain.handle('spotify-links', async (_e, on) => {
+    if (IS_PORTABLE) return { on: false };
     if (PORTED) return PORTED.spotifyLinks(!!on);
     const now = await spCmdNow(), mine = spMine();
     if (on) {

@@ -38,7 +38,7 @@ module.exports = function setupDownloads({ ipcMain, app, shell, getWin, scLogin 
   const send = m => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send('dl-event', m); };
 
   // ---------------------------------------------------------------- settings
-  const DEF = { folder: path.join(app.getPath('music'), 'Soranix'), format: 'm4a', m3u: true, original: true };
+  const DEF = { folder: path.join(process.env.SORANIX_PORTABLE === '1' ? app.getPath('userData') : app.getPath('music'), process.env.SORANIX_PORTABLE === '1' ? 'Downloads' : 'Soranix'), format: 'm4a', m3u: true, original: true };
   let SET = { ...DEF };
   try { Object.assign(SET, JSON.parse(fs.readFileSync(SET_FILE, 'utf8'))); } catch {}
   const saveSet = () => { try { fs.writeFileSync(SET_FILE, JSON.stringify(SET)); } catch {} };
