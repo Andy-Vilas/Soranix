@@ -46,17 +46,22 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
 
 /* The phone layout (with android.css). The classic windows stand in a stack, zoomed to fit:
    - portrait: one column, the screen's width; the playlist takes the height that's left;
-   - landscape: two halves: the stack on the left (scrolling), the playlist (and the library,
-     lyrics, MilkDrop...) on the right, full height.
-   A window's title bar dragged up or down moves it in the stack; the grab bar under Up Next, the
-   visualizer and the queue sets their height. Order and heights are kept. */
+   - landscape: two halves, each a stack of its own: at first the player's windows on the left,
+     the playlist on the right (it fills its half's height). The page scrolls as one, both
+     halves together. The library, lyrics, MilkDrop... open over the right half.
+   A window's title bar dragged up or down moves it in its stack, and in landscape dragged across
+   to the other half; the grab bar under Up Next, the visualizer and the queue sets their
+   height. Order, halves and heights are kept. */
 (() => {
   const $ = s => document.querySelector(s);
   const KEY = 'sx-layout';
   const STACK = ['w-main', 'w-eqz', 'w-vz', 'w-qu', 'w-eq', 'w-pl'];
   // the part of each window that grows or shrinks (in drawn pixels), and its smallest size
   const GROW = { 'w-eq': ['#upn-list', 40], 'w-vz': ['#vz-cv', 40], 'w-qu': ['#qu-list', 33] };
-  const L = (() => { try { return Object.assign({ order: STACK.slice(), heights: {} }, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { return { order: STACK.slice(), heights: {} }; } })();
+  const L = (() => { try { return Object.assign({ order: STACK.slice(), heights: {}, side: {} }, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { return { order: STACK.slice(), heights: {}, side: {} }; } })();
+  L.side = L.side || {};
+  // a window's half in landscape: 'r' or 'l' (the playlist starts on the right, the rest on the left)
+  const sideOf = id => L.side[id] || (id === 'w-pl' ? 'r' : 'l');
   for (const id of STACK) if (!L.order.includes(id)) L.order.push(id);
   const save = () => localStorage.setItem(KEY, JSON.stringify(L));
   const wide = () => innerWidth > innerHeight * 1.15;   // (landscape: two columns)
@@ -66,29 +71,20 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
     const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
     const two = wide(), root = document.documentElement;
     root.classList.toggle('sx-wide', two);
-    // (landscape: the stack is half the screen's width, scaled to it, and scrolls; the playlist
-    //  has the other half, or the stack sits in the middle when the playlist is closed)
-    root.classList.toggle('sx-nopl', two && !shown('w-pl'));
+    // (landscape: each half is half the screen's width, the windows scaled to it)
     const left = two ? Math.round(W / 2) : W;
     const z = Math.max(1, left / 275);
     root.style.setProperty('--z', z.toFixed(4));
     root.style.setProperty('--sx-left', left + 'px');
     L.order.forEach((id, i) => { const w = document.getElementById(id); if (w) w.style.order = String(i + 1); });
     for (const [id, [sel]] of Object.entries(GROW)) { const el = $(sel), h = L.heights[id]; if (el && h) el.style.height = h + 'px'; }
-    // the big windows: under the player (portrait), or over the right-hand column (landscape)
+    // the big windows: under the player (portrait), or over the right-hand half (landscape)
     const main = $('#w-main');
     root.style.setProperty('--sx-top', two ? '0px' : (main ? main.offsetHeight : 0) + 'px');
     const list = $('#pllist'), pl = $('#w-pl'), pz = $('#w-pl .zoom');
+    if (two) return halves(W, H, left, z, list, pl, pz);
     if (!list || !pl || pl.classList.contains('hidden')) return;
-    if (two) {
-      // the playlist fills the right-hand column, top to bottom
-      const pw = W - left;
-      const pzoom = Math.max(1, Math.min(z, pw / 275));
-      pl.style.setProperty('--pz', pzoom.toFixed(4));
-      if (pz) pz.style.width = Math.floor(pw / pzoom) + 'px';
-      const chrome = pl.offsetHeight - list.offsetHeight * pzoom;
-      list.style.height = Math.max(58, Math.floor((H - chrome) / pzoom)) + 'px';
-    } else {
+    {
       pl.style.removeProperty('--pz');
       if (pz) pz.style.width = '275px';
       // the playlist's song list takes what's left under the other windows
@@ -98,6 +94,28 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
     }
   }
 
+  // Landscape: each half's windows one under another, in their order. The playlist fills what's
+  // left of its half's height; everything on one half: it sits in the middle.
+  function halves(W, H, half, z, list, pl, pz) {
+    const ids = L.order.filter(shown);
+    const sides = { l: ids.filter(id => sideOf(id) === 'l'), r: ids.filter(id => sideOf(id) === 'r') };
+    const one = !sides.l.length || !sides.r.length;
+    if (pl && pz) { pl.style.setProperty('--pz', z.toFixed(4)); pz.style.width = '275px'; }
+    if (list && pl && shown('w-pl')) {
+      const others = sides[sideOf('w-pl')].filter(id => id !== 'w-pl').reduce((h, id) => h + document.getElementById(id).offsetHeight, 0);
+      const chrome = pl.offsetHeight - list.offsetHeight * z;
+      list.style.height = Math.max(58, Math.floor((H - others - chrome) / z)) + 'px';
+    }
+    for (const s of ['l', 'r']) {
+      const x = one ? Math.round((W - half) / 2) : s === 'l' ? 0 : W - half;
+      let y = 0;
+      for (const id of sides[s]) {
+        const w = document.getElementById(id);
+        w.style.setProperty('--sx-x', x + 'px'); w.style.setProperty('--sx-y', y + 'px');
+        y += w.offsetHeight;
+      }
+    }
+  }
   // ---- grab bars (height)
   function grips() {
     for (const [id, [sel, min]] of Object.entries(GROW)) {
@@ -115,25 +133,27 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
     }
   }
 
-  // ---- moving windows in the stack: a title bar dragged up or down
+  // ---- moving windows: a title bar dragged up or down in its stack, or (landscape) across
   function reorder() {
     addEventListener('pointerdown', e => {
       const title = e.target.closest('.win.classic .title'); if (!title || e.target.closest('.tbtn')) return;
-      const w = title.closest('.win'); if (!STACK.includes(w.id) || (wide() && w.id === 'w-pl')) return;
-      const y0 = e.clientY; let moving = false;
-      const others = () => L.order.filter(id => id !== w.id && shown(id) && !(wide() && id === 'w-pl')).map(id => document.getElementById(id));
+      const w = title.closest('.win'); if (!STACK.includes(w.id)) return;
+      const two = wide(), x0 = e.clientX, y0 = e.clientY; let moving = false;
       const mv = ev => {
-        const dy = ev.clientY - y0;
-        if (!moving && Math.abs(dy) < 14) return;
+        const dx = two ? ev.clientX - x0 : 0, dy = ev.clientY - y0;
+        if (!moving && Math.hypot(dx, dy) < 14) return;
         if (!moving) { moving = true; w.classList.add('sx-moving'); }
-        w.style.transform = `translateY(${dy}px)`;
+        w.style.transform = `translate(${dx}px, ${dy}px)`;
       };
       const up = ev => {
         removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true);
         if (!moving) return;
         w.classList.remove('sx-moving'); w.style.transform = '';
-        // its new place: before the first window whose middle is below the finger
-        const y = ev.clientY, list = others();
+        // landscape: the half the finger is over
+        const side = two ? (ev.clientX < innerWidth / 2 ? 'l' : 'r') : sideOf(w.id);
+        if (two) L.side[w.id] = side;
+        // its new place: before the first window (on that half) whose middle is below the finger
+        const y = ev.clientY, list = L.order.filter(id => id !== w.id && shown(id) && (!two || sideOf(id) === side)).map(id => document.getElementById(id));
         const before = list.find(o => { const r = o.getBoundingClientRect(); return y < r.top + r.height / 2; });
         const rest = L.order.filter(id => id !== w.id);
         const at = before ? rest.indexOf(before.id) : rest.length;
