@@ -46,6 +46,10 @@ html.android.sx-wide #desktop > .win.classic { grid-column: 1; margin: 0; }
 html.android.sx-wide #w-pl { grid-column: 2 !important; grid-row: 1 / span 30; position: sticky !important; top: 0 !important; }
 html.android.sx-wide #w-pl .zoom { zoom: var(--pz, var(--z)); }
 html.android.sx-wide .win.lib { left: var(--sx-left) !important; width: calc(100vw - var(--sx-left)) !important; top: 0 !important; height: 100% !important; }
+/* landscape, flowed (android.js flowPlan: everything fits on the screen): each window in its place */
+html.android.sx-wide.sx-flow #desktop { display: block; }
+html.android.sx-wide.sx-flow #desktop > .win.classic { position: absolute !important; left: var(--sx-x, 0px) !important; top: var(--sx-y, 0px) !important; margin: 0; }
+html.android.sx-wide.sx-flow #sx-split { display: none !important; }
 #sx-split { display: none; }
 html.android.sx-wide #sx-split { display: block; position: fixed; top: 0; bottom: 0; left: calc(var(--sx-left) - 7px); width: 14px; z-index: 40; touch-action: none; }
 html.android.sx-wide #sx-split::after { content: ''; position: absolute; top: 50%; left: 5px; width: 4px; height: 56px; margin-top: -28px; border-radius: 2px; background: #ffffff40; }

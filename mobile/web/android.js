@@ -62,10 +62,59 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
   const wide = () => innerWidth > innerHeight * 1.15;   // (landscape: two columns)
   const shown = id => { const w = document.getElementById(id); return w && !w.classList.contains('hidden'); };
 
+  // Landscape, flowed: the open windows (in your order) go down columns no taller than the screen,
+  // as big as that allows (the largest size, in steps, at which all of them fit); the playlist,
+  // if it's open, takes a column of its own on the right, full height. A short, wide screen (a
+  // phone on its side) gets two or three columns; when nothing fits even at the normal size (a
+  // small tablet), it's null, and the stack and playlist split the screen as before.
+  function flowPlan(W, H, zNow) {
+    const plOn = shown('w-pl');
+    const items = L.order.filter(id => id !== 'w-pl' && shown(id)).map(id => [id, document.getElementById(id).offsetHeight / zNow]);
+    if (!items.length) return null;
+    for (let z = Math.min(W / 275, 4); z >= 1; z -= 0.02) {
+      const colW = 275 * z, cols = Math.floor(W / colW) - (plOn ? 1 : 0), cap = H / z;
+      if (cols < 1) continue;
+      const pos = {}; let col = 0, y = 0, ok = true;
+      for (const [id, h] of items) {
+        if (y > 0 && y + h > cap + 0.5) { col++; y = 0; }
+        if (col >= cols || h > cap + 0.5) { ok = false; break; }
+        pos[id] = [col, y]; y += h;
+      }
+      if (ok) return { z, colW, used: col + 1, pos, plOn };
+    }
+    return null;
+  }
+
   function fit() {
     const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
     const two = wide(), root = document.documentElement;
     root.classList.toggle('sx-wide', two);
+    const plan = two ? flowPlan(W, H, parseFloat(root.style.getPropertyValue('--z')) || 1) : null;
+    root.classList.toggle('sx-flow', !!plan);
+    if (plan) {
+      const { z, colW, used, pos, plOn } = plan;
+      const stackW = Math.round(used * colW);
+      // (no playlist: the columns sit in the middle)
+      const x0 = plOn ? 0 : Math.round((W - stackW) / 2);
+      root.style.setProperty('--z', z.toFixed(4));
+      root.style.setProperty('--sx-left', (plOn ? stackW : W) + 'px');
+      for (const [id, [sel]] of Object.entries(GROW)) { const el = $(sel), h = L.heights[id]; if (el && h) el.style.height = h + 'px'; }
+      for (const id of STACK) {
+        const w = document.getElementById(id); if (!w || !pos[id]) continue;
+        w.style.setProperty('--sx-x', Math.round(x0 + pos[id][0] * colW) + 'px');
+        w.style.setProperty('--sx-y', Math.round(pos[id][1] * z) + 'px');
+      }
+      root.style.setProperty('--sx-top', '0px');
+      const list = $('#pllist'), pl = $('#w-pl'), pz = $('#w-pl .zoom');
+      if (!plOn || !list || !pl) return;
+      const pw = W - stackW, pzoom = Math.max(1, Math.min(z, pw / 275));
+      pl.style.setProperty('--sx-x', stackW + 'px'); pl.style.setProperty('--sx-y', '0px');
+      pl.style.setProperty('--pz', pzoom.toFixed(4));
+      if (pz) pz.style.width = Math.floor(pw / pzoom) + 'px';
+      const chrome = pl.offsetHeight - list.offsetHeight * pzoom;
+      list.style.height = Math.max(58, Math.floor((H - chrome) / pzoom)) + 'px';
+      return;
+    }
     const left = two ? Math.round(Math.max(0.28, Math.min(0.7, L.split)) * W) : W;
     const z = Math.max(1, left / 275);
     root.style.setProperty('--z', z.toFixed(4));
