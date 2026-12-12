@@ -39,6 +39,11 @@ module.exports = function setupDownloads({ ipcMain, app, shell, getWin, scLogin 
 
   // ---------------------------------------------------------------- settings
   const DEF = { folder: path.join(process.env.SORANIX_PORTABLE === '1' ? app.getPath('userData') : app.getPath('music'), process.env.SORANIX_PORTABLE === '1' ? 'Downloads' : 'Soranix'), format: 'm4a', m3u: true, original: true };
+const tmpDir = () => {
+  const root = process.env.SORANIX_PORTABLE === '1' ? path.join(app.getPath('userData'), 'tmp') : os.tmpdir();
+  fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+  return root;
+};
   let SET = { ...DEF };
   try { Object.assign(SET, JSON.parse(fs.readFileSync(SET_FILE, 'utf8'))); } catch {}
   const saveSet = () => { try { fs.writeFileSync(SET_FILE, JSON.stringify(SET)); } catch {} };
@@ -187,7 +192,7 @@ module.exports = function setupDownloads({ ipcMain, app, shell, getWin, scLogin 
     job.scCookies = null;
     const tok = await scLogin().catch(() => null);
     if (!tok || !/^[\w.\-~+/=]+$/.test(tok)) return null;
-    job.scDir = fs.mkdtempSync(path.join(os.tmpdir(), 'soranix-sc-'));
+    job.scDir = fs.mkdtempSync(path.join(tmpDir(), 'soranix-sc-'));
     const f = path.join(job.scDir, 'cookies.txt');
     fs.writeFileSync(f, '# Netscape HTTP Cookie File\n.soundcloud.com\tTRUE\t/\tTRUE\t' + (Math.floor(Date.now() / 1000) + 86400) + '\toauth_token\t' + tok + '\n', { mode: 0o600 });
     return (job.scCookies = f);
@@ -235,7 +240,7 @@ module.exports = function setupDownloads({ ipcMain, app, shell, getWin, scLogin 
     // already in the folder (with an original file: in any of the kinds it can be)
     const there = (original ? [ext, ...ORIGINAL_EXTS] : [ext]).map(e => base + '.' + e).find(f => fs.existsSync(path.join(job.dir, f)));
     if (there) { job.files[i] = { file: there, it }; return say({ state: 'exists', file: there }); }
-    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'soranix-dl-'));
+    const work = fs.mkdtempSync(path.join(tmpDir(), 'soranix-dl-'));
     try {
       say({ state: 'downloading', pct: 0 });
       // SoundCloud sends MP3 (128 kbps) or Opus; AAC where it has it. The best of those, so an

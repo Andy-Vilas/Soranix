@@ -30,9 +30,13 @@ const IS_PORTABLE = (() => {
   const dataDir = path.join(exeDir, 'data');
   if (process.env.SORANIX_PORTABLE === '1' || fs.existsSync(dataDir) || fs.existsSync(path.join(exeDir, 'portable.txt'))) {
     try {
-      fs.mkdirSync(dataDir, { recursive: true });
+      fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+      const tmpDir = path.join(dataDir, 'tmp');
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+      fs.mkdirSync(tmpDir, { recursive: true, mode: 0o700 });
       app.setPath('userData', dataDir);
       app.setPath('sessionData', dataDir);
+      app.setPath('temp', tmpDir);
       app.setPath('logs', path.join(dataDir, 'logs'));
       app.setPath('crashDumps', path.join(dataDir, 'crashDumps'));
       process.env.SORANIX_PORTABLE = '1';
@@ -284,7 +288,10 @@ function minimizePlayer() {
 }
 // Soranix's close (its X, Alt+F4): to the tray when Close to tray is on (keeps playing), else quit
 let appQuitting = false;
-app.on('before-quit', () => { appQuitting = true; });
+app.on('before-quit', () => {
+  appQuitting = true;
+  if (IS_PORTABLE) try { fs.rmSync(path.join(app.getPath('userData'), 'tmp'), { recursive: true, force: true }); } catch {}
+});
 function closePlayer() { if (TRAY.tray && tray) hideToTray(); else quitApp(); }
 // Quit; if something still holds Soranix open a few seconds later, end it anyway, so it never
 // stays in Task Manager (or keeps playing) after being closed.
