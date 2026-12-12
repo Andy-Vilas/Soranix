@@ -1760,9 +1760,14 @@ function setZoom(z) {
   savePos(); keepVisible(); updateClutter();
 }
 /* a size as a percent of Normal on this monitor (Size > Custom) */
-const zoomPct = z => Math.round(z * (window.devicePixelRatio || 1) * 100);
-/* Size that maps one drawn pixel to exactly N screen pixels (crisp, no blur) on this monitor. */
-const crispZoom = n => +(n / (window.devicePixelRatio || 1)).toFixed(4);
+const zoomPct = z => Math.round(z * (window.devicePixelRatio || 1) / pxUnit() * 100);
+/* Screen pixels per "pixel" of Normal: 1 on ordinary screens, 2 on Retina / HiDPI (so Normal is the
+   same apparent size as on a regular screen, not half of it). Fractional scales (125%, 150%) stay at 1. */
+const pxUnit = () => Math.max(1, Math.floor(window.devicePixelRatio || 1));
+/* Size that maps one drawn pixel to exactly N units of screen pixels (crisp, no blur) on this monitor. */
+const crispZoom = n => +(n * pxUnit() / (window.devicePixelRatio || 1)).toFixed(4);
+/* the desktop app's first-run size: Normal on Retina / HiDPI, Double on ordinary screens */
+const defaultZoom = () => crispZoom(pxUnit() > 1 ? 1 : 2);
 /* Monitors' usable areas in page coordinates. In the desktop app the page spans every
    monitor; in a browser it's just the page. */
 function displays() {
@@ -1917,8 +1922,8 @@ function setupWindows() {
   // desktop app: classic 1x size by default (the size you use); browser: fit the window
   // desktop app: crisp double size (every drawn pixel = 2x2 screen pixels, like the classic
   // player's double-size mode). One-time switch for anyone still on the older smooth size.
-  if (window.desktop && !LS.get('crispV1')) { LS.set('crispV1', true); LS.set('zoom', crispZoom(2)); LS.del('pos'); }
-  const z = LS.get('zoom', window.desktop ? crispZoom(2) : innerHeight >= 980 ? 2 : innerHeight >= 760 ? 1.5 : 1);
+  if (window.desktop && !LS.get('crispV1')) { LS.set('crispV1', true); LS.set('zoom', defaultZoom()); LS.del('pos'); }
+  const z = LS.get('zoom', window.desktop ? defaultZoom() : innerHeight >= 980 ? 2 : innerHeight >= 760 ? 1.5 : 1);
   document.documentElement.style.setProperty('--z', z);
   const vis = LS.get('shown', { eq: false, pl: false, lib: true });
   for (const k of ['eq', 'pl', 'lib']) winEl(k).classList.toggle('hidden', !vis[k]);
@@ -4065,7 +4070,7 @@ function setupResizing() {
     LS.set('zoom', z); zb = null;
     if (![1, 2, 3].some(k => Math.abs(z - crispZoom(k)) < 0.01)) LS.set('zoomCustom', z);   // (Size > Custom in the menu)
     keepVisible(); updateClutter(); reportPlayer();
-    showMsg(near ? 'SIZE: ' + ({ 1: 'NORMAL', 2: 'MEDIUM', 3: 'LARGE', 4: '4X', 5: '5X' })[Math.round(near * (window.devicePixelRatio || 1))] : 'SIZE: CUSTOM ' + zoomPct(z) + '%', 1200);
+    showMsg(near ? 'SIZE: ' + ({ 1: 'NORMAL', 2: 'MEDIUM', 3: 'LARGE', 4: '4X', 5: '5X' })[Math.round(near * (window.devicePixelRatio || 1) / pxUnit())] : 'SIZE: CUSTOM ' + zoomPct(z) + '%', 1200);
   });
   // queue: same classic grip
   {
