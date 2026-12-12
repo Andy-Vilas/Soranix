@@ -22,13 +22,21 @@ const IS_LINUX = process.platform === 'linux';
 // what starts Soranix again (an AppImage runs from a temporary folder that's gone once it closes)
 const APP_EXE = process.env.APPIMAGE || process.execPath;
 // Portable mode: if a "data" folder or "portable.txt" sits next to the executable (or SORANIX_PORTABLE=1),
-// keep all logins, cache, and settings inside that "data" folder instead of %APPDATA%\Soranix.
-(() => {
+// keep all logins, cache, sessions, logs, and crash dumps inside that "data" folder instead of %APPDATA%\Soranix.
+const IS_PORTABLE = (() => {
   const exeDir = path.dirname(APP_EXE);
   const dataDir = path.join(exeDir, 'data');
   if (process.env.SORANIX_PORTABLE === '1' || fs.existsSync(dataDir) || fs.existsSync(path.join(exeDir, 'portable.txt'))) {
-    try { fs.mkdirSync(dataDir, { recursive: true }); app.setPath('userData', dataDir); } catch {}
+    try {
+      fs.mkdirSync(dataDir, { recursive: true });
+      app.setPath('userData', dataDir);
+      app.setPath('sessionData', dataDir);
+      app.setPath('logs', path.join(dataDir, 'logs'));
+      app.setPath('crashDumps', path.join(dataDir, 'crashDumps'));
+      return true;
+    } catch {}
   }
+  return false;
 })();
 const ICON = path.join(ROOT, 'icons', IS_WIN ? 'soranix.ico' : 'icon-512.png');
 const TYPES = {
@@ -2714,7 +2722,7 @@ app.whenReady().then(async () => {
   // fingerprint published with the release, and installed (Soranix closes, updates, restarts).
   // (Not in a copy a Linux distribution packaged: a file named "package-manager" next to main.js
   // says that its package manager brings the updates, so Soranix doesn't look for any.)
-  const MANAGED = fs.existsSync(path.join(ROOT, 'package-manager'));
+  const MANAGED = IS_PORTABLE || fs.existsSync(path.join(ROOT, 'package-manager'));
   const UPD = { latest: null, busy: false };
   const say = m => { if (win && !win.isDestroyed()) win.webContents.send('update', m); };
   ipcMain.handle('app-version', () => app.getVersion());
