@@ -6,12 +6,16 @@
      library with its own requests (spw-preload.js runs in it): Spotify Free's library.
    Both pages run their start scripts (www/hidden/*-start.js, made by sync-web.js from the
    desktop's preload scripts) before the site's own, as on the desktop. They introduce themselves
-   as desktop Chrome (its phone pages are different, and point to its app); Spotify's
+   as desktop Chrome (its phone pages are different, and point to its app); Spotify's sign-in
    page as the Android browser it is (its sign-in refuses the desktop name on Android). */
 (() => {
   const N = () => window.Capacitor?.Plugins?.SoranixNative;
   const major = (/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1] || '140';
-  const UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
+  // Desktop Chrome on this device's own Linux and processor (navigator.platform: "Linux aarch64",
+  // "Linux armv8l", "Linux x86_64"), its own Chrome version: a desktop name that agrees with what
+  // the page can see of the device. (A Windows name didn't: YouTube's player check failed, and
+  // it stopped every song after about 43 s.) HiddenWebs.java sends the details to match.
+  const UA = `Mozilla/5.0 (X11; ${/^Linux [\w.-]+$/.test(navigator.platform) ? navigator.platform : 'Linux aarch64'}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const text = async f => (await fetch(f)).text();
   const VIEW = {};   // name -> { url, loaded, shown, bridged, waiters }

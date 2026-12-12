@@ -62,7 +62,7 @@ final class HiddenWebs {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
-        if (userAgent != null && !userAgent.isEmpty()) s.setUserAgentString(userAgent);
+        lookLike(s, userAgent);
         // (a web view tells every site which app it's in, X-Requested-With; Google's sign-in turns
         //  app browsers away by it: left out, as a browser would)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST))
@@ -127,7 +127,37 @@ final class HiddenWebs {
     /** Which browser the page says it is ('' = the phone's own). */
     void userAgent(String name, String ua) {
         WebView w = views.get(name);
-        if (w != null) w.getSettings().setUserAgentString(ua == null || ua.isEmpty() ? null : ua);
+        if (w != null) lookLike(w.getSettings(), ua);
+    }
+
+    // The browser's name, and the details sent with it (its "client hints": brand, system,
+    // processor, mobile or not), to agree: a desktop name with Android WebView's own details is
+    // a browser that doesn't add up, and YouTube stops such a player's songs after about 43 s
+    // (its player check fails). The name comes from the page (android-hidden.js: desktop Chrome on
+    // this device's own Linux and processor); the details here are read from that name.
+    // '' = the phone's own, both.
+    private static void lookLike(WebSettings s, String ua) {
+        s.setUserAgentString(ua == null || ua.isEmpty() ? null : ua);
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) return;
+        java.util.regex.Matcher sys = java.util.regex.Pattern.compile("\\((Windows NT [^;)]*|X11; Linux ([^;)]*))").matcher(ua == null ? "" : ua);
+        androidx.webkit.UserAgentMetadata md;
+        if (sys.find()) {
+            boolean windows = sys.group(1).startsWith("Windows");
+            String cpu = windows ? "x86_64" : sys.group(2).trim();
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("Chrome/(\\d+)").matcher(ua);
+            String major = m.find() ? m.group(1) : "140", full = major + ".0.0.0";
+            java.util.List<androidx.webkit.UserAgentMetadata.BrandVersion> brands = java.util.Arrays.asList(
+                    brand("Google Chrome", major, full), brand("Chromium", major, full), brand("Not/A)Brand", "24", "24.0.0.0"));
+            md = new androidx.webkit.UserAgentMetadata.Builder().setBrandVersionList(brands).setFullVersion(full)
+                    .setPlatform(windows ? "Windows" : "Linux").setPlatformVersion(windows ? "15.0.0" : "")
+                    .setArchitecture(cpu.startsWith("arm") || cpu.startsWith("aarch") ? "arm" : "x86")
+                    .setBitness(cpu.contains("64") ? 64 : 32)
+                    .setModel("").setMobile(false).setWow64(false).build();
+        } else md = new androidx.webkit.UserAgentMetadata.Builder().build();
+        androidx.webkit.WebSettingsCompat.setUserAgentMetadata(s, md);
+    }
+    private static androidx.webkit.UserAgentMetadata.BrandVersion brand(String name, String major, String full) {
+        return new androidx.webkit.UserAgentMetadata.BrandVersion.Builder().setBrand(name).setMajorVersion(major).setFullVersion(full).build();
     }
 
     void load(String name, String url) { WebView w = views.get(name); if (w != null) w.loadUrl(url); }
