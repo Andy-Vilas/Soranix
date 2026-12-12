@@ -2733,7 +2733,7 @@ app.whenReady().then(async () => {
   // fingerprint published with the release, and installed (Soranix closes, updates, restarts).
   // (Not in a copy a Linux distribution packaged: a file named "package-manager" next to main.js
   // says that its package manager brings the updates, so Soranix doesn't look for any.)
-  const MANAGED = IS_PORTABLE || fs.existsSync(path.join(ROOT, 'package-manager'));
+  const MANAGED = fs.existsSync(path.join(ROOT, 'package-manager'));
   const UPD = { latest: null, busy: false };
   const say = m => { if (win && !win.isDestroyed()) win.webContents.send('update', m); };
   ipcMain.handle('app-version', () => app.getVersion());
@@ -2763,6 +2763,10 @@ app.whenReady().then(async () => {
   }
   async function installUpdate() {
     const u = UPD.latest; if (!u || UPD.busy) return;
+    if (IS_PORTABLE) {
+      openLink(`https://github.com/${REPO}/releases/latest`);
+      return say({ state: 'error', message: 'Portable mode does not run the MSI installer. The release page has been opened in your browser so you can update manually (your data/ folder is preserved).' });
+    }
     UPD.busy = true;
     try {
       const dir = path.join(app.getPath(PORTED ? 'userData' : 'temp'), 'Soranix-update');
