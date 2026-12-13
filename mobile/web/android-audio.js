@@ -90,3 +90,19 @@ window.skinPickFile = function () {
     finally { busy = false; }
   }, 2000);
 })();
+
+/* Silence is silence. On the desktop, when nothing has been heard for a moment the visualizers fall
+   back to a simulated beat (in case listening failed). Here every service's sound is heard for
+   real, so a quiet moment (before a song starts, between songs, a song's quiet start) shows as
+   quiet. The simulated beat only stays when nothing can be heard: Spotify Premium with Android's
+   measuring refused. */
+(() => {
+  if (typeof audioLive !== 'function') return;
+  const heard = audioLive;   // (also fills AUD.time, which the visualizers draw)
+  const premium = () => typeof YT !== 'undefined' && !YT.on && typeof spfOn === 'function' && !spfOn();
+  audioLive = function () {
+    const live = heard();
+    if (!AUD.ok) return false;
+    return live || !(premium() && LS.get('sxMeter', '') !== 'yes');
+  };
+})();
