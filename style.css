@@ -577,6 +577,9 @@ html.desktop .win{filter:drop-shadow(0 3px 6px #0007)}
 /* Queue window: list has its own height so the window can be resized with the corner grip */
 #w-qu .upn-body{height:auto}
 #qu-list{flex:none;height:79px}
+/* Up Next window: the same */
+#w-eq .upn-body{height:auto}
+#upn-list{flex:none;height:79px}
 /* Visualizer window: the picture has its own height, so the corner grip resizes it */
 #w-vz .upn-body{height:auto}
 #vz-cv{display:block;flex:none;width:100%;height:116px;background:#000;border:1px solid #000;box-shadow:1px 1px 0 var(--hi);cursor:pointer}
