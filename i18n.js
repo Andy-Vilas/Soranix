@@ -13,7 +13,7 @@
   const cache = new WeakMap();
   let dict = {};
   let capturedValues = {};
-  let templates = [];
+  let templates = [], valueTemplates = [];
   const missing = new Set();
   let language = (() => {
     try {
@@ -27,54 +27,79 @@
   const normalizeCatalog = raw => Object.fromEntries(Object.entries(raw || {}).filter(([, value]) => typeof value === 'string').map(([key, value]) => [String(key).replace(/\s+/g, ' ').trim(), value]));
   const normalizeCapturedValues = raw => Object.fromEntries(Object.entries(raw?.['@values'] || {}).filter(([, value]) => typeof value === 'string').map(([key, value]) => [String(key).replace(/\s+/g, ' ').trim(), value]));
   const escapeRegExp = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const lookup = (source) => {
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const fill = (translation, match, value) => translation.replace(/__I18N_(\d+)__/g, (_m, i) => value(match[+i + 1] ?? '', i));
+  // text put into a sentence: only the values the catalog lists ("@values") are translated, so a
+  // song or playlist name in there stays as it is
+  const translateValue = (captured, sourceKey, i) => {
+    const key = captured.replace(/\s+/g, ' ').trim();
+    if (!key) return captured;
+    const contextual = `${sourceKey}#${i}=${key}`, general = `*|${key}`;
+    let out = has(capturedValues, contextual) ? capturedValues[contextual] : has(capturedValues, general) ? capturedValues[general] : null;
+    if (out === null) for (const item of valueTemplates) {
+      const match = item.pattern.exec(key);
+      if (match) { out = fill(item.translation, match, v => translateValue(v, '', 0)); break; }
+    }
+    return out === null ? captured : captured.match(/^\s*/)[0] + out + captured.match(/\s*$/)[0];
+  };
+  // strict: where a song, artist or playlist name can stand too, only whole texts and templates
+  // with a good part of their own words ("Now {0}" would change "Now and Then")
+  const lookup = (source, strict = false) => {
     if (language === 'en') return source;
     const key = String(source).replace(/\s+/g, ' ').trim();
-    if (dict[key]) return dict[key];
+    if (has(dict, key) && dict[key]) return dict[key];
     for (const item of templates) {
+      if (strict && item.words.trim().length < 12) break;   // (longest first)
       const match = item.pattern.exec(key);
-      if (match) return item.translation.replace(/__I18N_(\d+)__/g, (_m, i) => {
-        const captured = match[+i + 1] ?? '';
-        const capturedKey = captured.replace(/\s+/g, ' ').trim();
-        const contextualKey = `${item.sourceKey}#${i}=${capturedKey}`;
-        const valueKey = Object.prototype.hasOwnProperty.call(capturedValues, contextualKey) ? contextualKey : `*|${capturedKey}`;
-        return Object.prototype.hasOwnProperty.call(capturedValues, valueKey) ? capturedValues[valueKey] : captured;
-      });
+      if (match) return fill(item.translation, match, (v, i) => translateValue(v, item.sourceKey, i));
     }
-    if (key.length > 10 && /\s/.test(key)) missing.add(key);
+    if (key.length > 3 && /[a-z]{2}/i.test(key)) missing.add(key);
     return source;
   };
+  const PLACEHOLDER = /__I18N_\d+__/;
+  // The most specific template wins: one that is mostly placeholders ("{0}: {1}") would match nearly
+  // any text and hide the right one, and one without a word of its own has nothing to translate.
+  const compile = entries => entries.filter(([key, value]) => PLACEHOLDER.test(key) && PLACEHOLDER.test(value))
+    .map(([key, translation]) => {
+      const parts = key.split(/(__I18N_\d+__)/g), words = parts.filter(part => !PLACEHOLDER.test(part)).join('');
+      const pattern = new RegExp('^' + parts.map(part => PLACEHOLDER.test(part) ? '([\\s\\S]*?)' : escapeRegExp(part)).join('') + '$');
+      return { pattern, translation, sourceKey: key, words };
+    })
+    .filter(item => /\p{L}{2}/u.test(item.words))
+    .sort((a, b) => b.words.length - a.words.length);
   const compileTemplates = () => {
-    templates = Object.entries(dict).filter(([key, value]) => /__I18N_\d+__/.test(key) && /__I18N_\d+__/.test(value)).map(([key, translation]) => {
-      const parts = key.split(/(__I18N_\d+__)/g);
-      const pattern = new RegExp('^' + parts.map(part => /^__I18N_\d+__$/.test(part) ? '([\\s\\S]*?)' : escapeRegExp(part)).join('') + '$');
-      return { pattern, translation, sourceKey: key };
-    });
+    templates = compile(Object.entries(dict));
+    valueTemplates = compile(Object.entries(capturedValues).filter(([key]) => key.startsWith('*|')).map(([key, value]) => [key.slice(2), value]));
   };
   function t(source) { return typeof source === 'string' ? lookup(source) : source; }
   function isUserContent(parent) {
-    if (parent.closest('[data-no-translate], #grid tr[data-i], .mx-list, .art-rel, .plrow, .upn-row, .mx-song, .mx-list .n, #mx-head, #np-title, #np-artist, #marqtext, #mini-text, #md-name, .lyr-line, .lyr-plain, .chat-line:not(.chat-sys), #chat-topic, .art-hname, .art-rel .t, .art-links a')) return true;
+    if (parent.closest('[data-no-translate], #grid tr[data-i], .mx-list, .art-rel, .plrow, .upn-row, .mx-song, .mx-list .n, #mx-head, #np-title, #np-artist, #marqtext, #mini-text, #md-name, .lyr-line, .lyr-plain, .chat-line:not(.chat-sys), .art-hname, .art-rel .t, .art-links a')) return true;
+    // the library's list of your own playlists and folders, and the covers on Discover
+    if (parent.closest('.ytcard, .node[data-id^="pl:"], .node[data-id^="ytpl:"], .node[data-id^="mix:"], .node[data-id^="lf:dir:"], .idl-row .a, .lyrs-t, .lyrs-a, .dlg-note b, option:not([value])')) return true;
     if (parent.closest('.art-about') && !parent.closest('.art-about a')) return true;
     if (parent.matches('li') && parent.closest('#art-facts') && !parent.classList.contains('dim')) return true;
     return false;
   }
+  // the labels in the pixel font are drawn by app.js, from the English text kept here
+  for (const el of document.querySelectorAll('[data-px]')) if (!el.dataset.px) el.dataset.px = el.textContent;
   function translateText(node) {
     if (!node.isConnected || !node.nodeValue || !/[\p{L}]/u.test(node.nodeValue)) return;
     const parent = node.parentElement;
-    if (!parent || parent.closest('script,style,code,pre,textarea') || isUserContent(parent)) return;
+    if (!parent || parent.closest('script,style,code,pre,textarea') || parent.closest('[data-px]') || isUserContent(parent)) return;
     let state = cache.get(node);
     if (!state) state = { source: node.nodeValue, rendered: null };
     else if (node.nodeValue !== state.rendered) state.source = node.nodeValue;
     const lead = state.source.match(/^\s*/)?.[0] || '';
     const trail = state.source.match(/\s*$/)?.[0] || '';
     const core = state.source.slice(lead.length, state.source.length - trail.length);
-    const translated = lookup(core);
+    // (a list's title can be a playlist's or artist's name)
+    const translated = lookup(core, !!parent.closest('#viewhead, .idl-row .b') && !parent.closest('button') && !/^\d/.test(core));
     state.rendered = lead + translated + trail;
     cache.set(node, state);
     if (node.nodeValue !== state.rendered) { applying = true; node.nodeValue = state.rendered; applying = false; }
   }
   function translateAttribute(el, name) {
-    if (isUserContent(el) || !el.hasAttribute(name)) return;
+    if (isUserContent(el) || !el.hasAttribute(name) || (name === 'aria-label' && el.dataset.txt !== undefined)) return;
     const value = el.getAttribute(name);
     const stateKey = `@${name}`;
     let state = cache.get(el) || {};

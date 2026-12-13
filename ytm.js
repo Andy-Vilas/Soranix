@@ -1438,7 +1438,7 @@ async function playLink(lk) {
           const v = L.view;
           for (let i = 0; i < 100 && v?.loading; i++) await sleep(150);
           const n = SPW.plName?.[lk.id];
-          if (n?.name && L.view === v && v.title === 'Playlist') { v.title = n.name; v.sub = 'by ' + (n.owner || 'someone else'); renderView(); }
+          if (n?.name && L.view === v && v.title === 'Playlist') { v.title = n.name; v.sub = byOwner(n.owner); renderView(); }
         });
       }
       return;

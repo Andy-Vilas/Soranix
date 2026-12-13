@@ -520,7 +520,15 @@ function setBal(b) {
   $('#bal').style.setProperty('--h', Math.round(120 - Math.abs(b) * 1.2));
   skinSliders();
 }
-function showMsg(text, ms = 1200) { S.msg = text; S.msgUntil = performance.now() + ms; }
+/* a text of Soranix's own in the language picked in Settings (i18n.js) */
+const tr = s => window.I18n?.t(s) || s;
+const byOwner = o => `${tr('by')} ${o || tr('someone else')}`;
+// (the scrolling line is kept ready-made: made again when the language changes)
+document.addEventListener('soranix-language-change', () => {
+  renderStatus(); setupPixelText(); renderUpNext(); renderQueue();
+  setPx($('#vz-name'), tr(VZ_STYLES[VZ.style][1].toUpperCase()));
+});
+function showMsg(text, ms = 1200) { S.msg = tr(text); S.msgUntil = performance.now() + ms; }
 function renderStatus() {
   const st = $('#playstate');
   st.className = 'playstate ' + (!S.track || S.stopped ? 'stopped' : S.paused ? 'paused' : 'playing');
@@ -538,7 +546,7 @@ function renderStatus() {
     const idx = S.now.findIndex(x => x.uri === S.track.uri || x.id === S.track.id);
     S.marqBase = `${idx >= 0 ? idx + 1 + '. ' : ''}${S.track.artists.map(a => a.name).join(', ')} - ${S.track.name} (${fmt(S.dur)})`;
   } else {
-    S.marqBase = YT.on ? `SORANIX - ${W().up} - PRESS EJECT TO PICK SOMETHING` : S.me ? 'SORANIX - PRESS EJECT OR PL TO PICK SOMETHING' : 'SORANIX - CONNECT YOUR SPOTIFY ACCOUNT IN THE LIBRARY WINDOW';
+    S.marqBase = tr(YT.on ? `SORANIX - ${W().up} - PRESS EJECT TO PICK SOMETHING` : S.me ? 'SORANIX - PRESS EJECT OR PL TO PICK SOMETHING' : 'SORANIX - CONNECT YOUR SPOTIFY ACCOUNT IN THE LIBRARY WINDOW');
   }
 }
 
@@ -1450,7 +1458,7 @@ async function openPlaylist(p) {
   const mine = S.me && (p.ownerId === S.me.id || p.collab);
   if (!mine && await spwReady()) return openOwnPlaylist(p);
   if (!mine) {
-    const base = { node: 'pl:' + p.id, kind: 'track', title: p.name, sub: 'by ' + (p.owner || 'someone else'), img: p.img, ctx: p.uri };
+    const base = { node: 'pl:' + p.id, kind: 'track', title: p.name, sub: byOwner(p.owner), img: p.img, ctx: p.uri };
     const none = "Spotify didn't share this playlist's songs (a private playlist can't be listed). You can still press Play to hear it.";
     if (!window.desktop?.spotifyEmbed) return setView({ ...base, rows: [], empty: none });
     setView({ ...base, rows: [], loading: true });
@@ -1469,7 +1477,7 @@ async function openPlaylist(p) {
 async function openOwnPlaylist(p) {
   const node = 'pl:' + p.id;
   const mapItem = (it, pos) => { const r = mapTrack(it.item || it.track, { ctx: p.uri }); if (r) { r.pos = pos; if (it.uid) r.uid = it.uid; } return r; };
-  const base = { node, kind: 'track', title: p.name, sub: 'by ' + (p.owner || 'someone else'), img: p.img, ctx: p.uri };
+  const base = { node, kind: 'track', title: p.name, sub: byOwner(p.owner), img: p.img, ctx: p.uri };
   const c = await DB.get(node);
   if (c && p.snapshot && c.snapshot === p.snapshot) {
     // nothing changed on Spotify since we saved it: no requests at all (More continues where the saved part ends)
@@ -3964,8 +3972,9 @@ const PXF = (() => {
     '-': '...|...|###|...|...', '+': '...|.#.|###|.#.|...', '=': '...|###|...|###|...', '_': '...|...|...|...|###',
     '/': '..#|..#|.#.|#..|#..', '\\': '#..|#..|.#.|..#|..#', '(': '.#|#.|#.|#.|.#', ')': '#.|.#|.#|.#|#.',
     '[': '##|#.|#.|#.|##', ']': '##|.#|.#|.#|##', '*': '...|#.#|.#.|#.#|...', "'": '#|#|.|.|.', '"': '#.#|#.#|...|...|...',
-    '!': '#|#|#|.|#', '?': '##.|..#|.#.|...|.#.', '&': '.#.|#.#|.#.|#.#|.##', '%': '#.#|..#|.#.|#..|#.#',
+    '\u2013': '...|...|###|...|...', '\u2026': '.....|.....|.....|.....|#.#.#', '!': '#|#|#|.|#', '?': '##.|..#|.#.|...|.#.', '&': '.#.|#.#|.#.|#.#|.##', '%': '#.#|..#|.#.|#..|#.#',
     '#': '#.#|###|#.#|###|#.#', '<': '..#|.#.|#..|.#.|..#', '>': '#..|.#.|..#|.#.|#..', '@': '###|#.#|#.#|#..|.##',
+    'Å': '.#.|...|###|#.#|###', 'Ä': '#.#|...|###|#.#|###', 'Ö': '#.#|...|###|#.#|###', 'É': '..#|##.|#..|##.|###',
     '~': '....|.#.#|#.#.|....|....', '|': '#|#|#|#|#', '$': '.##|##.|.#.|.##|##.',
   };
   const out = {};
@@ -3999,7 +4008,7 @@ function setPx(el, text, bold = el?.dataset?.pxBold === '1') {
 }
 /* Static labels marked data-px in the page. */
 function setupPixelText() {
-  $$('[data-px]').forEach(el => setPx(el, el.dataset.px || el.textContent));
+  $$('[data-px]').forEach(el => setPx(el, tr(el.dataset.px || el.textContent)));
 }
 
 /* ------------------------------------------------------------------ resizable windows, columns, sidebar
@@ -5269,17 +5278,17 @@ function renderUpNext() {
   if (!S.me && !YT.on) { upnStopAnim(); box.innerHTML = (LS.get('token') || LS.get('spFree', false)) ? '' : '<div class="upn-empty">Connect Spotify to see what plays next.</div>'; setPx($('#upn-count'), ''); return; }
   if (!UPN.items.length && (UPN.loading || RADIO.busy)) {
     box.innerHTML = '<div class="upn-empty upn-loading">Loading.</div>';
-    setPx($('#upn-count'), 'LOADING');
+    setPx($('#upn-count'), tr('LOADING'));
     upnStartAnim();
     return;
   }
   upnStopAnim();
-  if (!UPN.items.length) { box.innerHTML = '<div class="upn-empty">Nothing coming up yet.<br>Play something, or right-click a song &gt; Add to queue.</div>'; setPx($('#upn-count'), '0 NEXT'); return; }
+  if (!UPN.items.length) { box.innerHTML = '<div class="upn-empty">Nothing coming up yet.<br>Play something, or right-click a song &gt; Add to queue.</div>'; setPx($('#upn-count'), tr('0 NEXT')); return; }
   box.innerHTML = UPN.items.map((t, i) =>
     `<div class="upn-row" draggable="true" data-i="${i}" title="${esc(t.artist)} - ${esc(t.name)}">` +
     (t.img ? `<img src="${esc(t.img)}" alt="" loading="lazy">` : '<span class="upn-noimg">\u266A</span>') +
     `<span class="t">${i + 1}. ${esc(t.artist)} - ${esc(t.name)}</span><span class="d">${fmt(t.dur)}</span></div>`).join('');
-  setPx($('#upn-count'), `${UPN.items.length} NEXT`);
+  setPx($('#upn-count'), tr(`${UPN.items.length} NEXT`));
 }
 /* Jump to a queued song: if it's in the Soranix playlist, play it from there (keeps the
    order); otherwise skip forward to it. */
@@ -5348,7 +5357,7 @@ function renderQueue() {
     `<div class="upn-row" draggable="true" data-i="${i}" title="${esc(t.artist)} - ${esc(t.name)}">` +
     (t.img ? `<img src="${esc(t.img)}" alt="" loading="lazy">` : '<span class="upn-noimg">\u266A</span>') +
     `<span class="t">${i + 1}. ${esc(t.artist)} - ${esc(t.name)}</span><span class="d">${fmt(t.dur)}</span></div>`).join('');
-  setPx($('#qu-count'), `${QU.items.length} QUEUED ${fmt(total)}`);
+  setPx($('#qu-count'), `${tr(`${QU.items.length} QUEUED`)} ${fmt(total)}`);
 }
 /* Jump to a queued song: skip forward through Spotify's queue until it plays. */
 async function jumpQueue(i) {
@@ -5693,7 +5702,7 @@ const vzRandom = () => { let k; do k = Math.floor(Math.random() * VZ_STYLES.leng
 function vzSet(k) {
   VZ.style = (k + VZ_STYLES.length) % VZ_STYLES.length; LS.set('vzStyle', VZ.style);
   VZ.bars = []; VZ.peaks = []; VZ.key = ''; VZ.fx = {};
-  setPx($('#vz-name'), VZ_STYLES[VZ.style][1].toUpperCase());
+  setPx($('#vz-name'), tr(VZ_STYLES[VZ.style][1].toUpperCase()));
 }
 function toggleVizWin(on = !isShown('vz')) {
   showWin('vz', on);
@@ -5702,7 +5711,7 @@ function toggleVizWin(on = !isShown('vz')) {
   if (!wasMoved('vz')) placeFree(w); else fitOnScreen(w);
 }
 function setupVisualizer() {
-  setPx($('#vz-name'), VZ_STYLES[VZ.style][1].toUpperCase());
+  setPx($('#vz-name'), tr(VZ_STYLES[VZ.style][1].toUpperCase()));
   $('#vz-prev').onclick = () => vzSet(VZ.style - 1);
   $('#vz-next').onclick = () => vzSet(VZ.style + 1);
   $('#vz-rand').onclick = () => vzSet(vzRandom());
@@ -5831,7 +5840,8 @@ function setupEq() {
     const s = document.createElement('div'); s.className = 'vs' + (i < 0 ? ' pre' : ''); s.dataset.i = i; s.style.left = x + 'px';
     s.innerHTML = '<div class="vthumb"></div>'; body.appendChild(s);
     const l = document.createElement('span'); l.className = 'eqlbl' + (i < 0 ? ' pre' : ''); l.style.left = x + 'px'; body.appendChild(l);
-    setPx(l, i < 0 ? 'PREAMP' : EQ_LBL[i]);
+    if (i < 0) l.dataset.px = 'PREAMP';
+    setPx(l, i < 0 ? tr('PREAMP') : EQ_LBL[i]);
     const set = v => { v = Math.max(-12, Math.min(12, Math.round(v * 10) / 10)); if (i < 0) EQS.pre = v; else EQS.bands[i] = v; eqChanged(); };
     s.addEventListener('pointerdown', e => {
       e.preventDefault(); s.setPointerCapture(e.pointerId);
@@ -7003,7 +7013,7 @@ window.desktop?.updateManaged?.().then(v => { UPD_MANAGED = !!v; }).catch(() => 
 const UPDL = { on: false, version: '', pct: 0, t0: 0 };
 function updateBanner(now) {
   if (!UPDL.on || Math.floor((now - UPDL.t0) / 5000) % 2) return null;
-  return `DOWNLOADING UPDATE${UPDL.version ? ' ' + UPDL.version : ''}: ${UPDL.pct}%`;
+  return tr(`DOWNLOADING UPDATE${UPDL.version ? ' ' + UPDL.version : ''}: ${UPDL.pct}%`);
 }
 window.desktop?.appVersion?.().then(v => { APP_VERSION = v || ''; setTimeout(whatsNewAfterUpdate, 2500); });
 // an update downloading while the player restarted (a switch to YouTube Music / SoundCloud and back):

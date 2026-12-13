@@ -34,6 +34,8 @@ for raw in js:
     raw = html.unescape(re.sub(r'<[^>]*>', ' ', raw))
     raw = ' '.join(raw.split())
     if len(raw) > 1 and re.search(r'[A-Za-z]', raw): keys.add(raw)
+# Texts the collector can't see: list and tab names, joined sentences, names kept in tables.
+keys |= set(json.loads((ROOT / 'scripts' / 'i18n-extra-strings.json').read_text(encoding='utf-8')))
 keys = {s for s in keys if len(s) < 320 and not s.startswith('body.') and 'background-image:url(' not in s and not re.match(r'^(?:https?://|data:|application/|image/)', s)}
 out = ROOT / 'scripts' / 'i18n-source-strings.json'
 out.write_text(json.dumps(sorted(keys), ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
