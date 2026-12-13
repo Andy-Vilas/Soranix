@@ -1477,7 +1477,7 @@ app.whenReady().then(async () => {
     spw.webContents.session.clearStorageData({ origin: 'https://open.spotify.com', storages: ['serviceworkers'] }).catch(() => {});
     spw.webContents.setAudioMuted(true);
     // a plain desktop Chrome: Spotify gives anything else its smaller mobile player
-    spw.webContents.setUserAgent(`Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome.split('.')[0]}.0.0.0 Safari/537.36`);
+    spw.webContents.setUserAgent(CHROME_UA);
     spw.on('close', e => {
       if (!quitting) {
         e.preventDefault(); spw.hide();
@@ -1575,7 +1575,12 @@ app.whenReady().then(async () => {
   // done since 2023, and Aurora's Chromium does)
   const CHROME_MAJOR = process.versions.chrome.split('.')[0];
   const CH_BRANDS = (v, nb = '24') => `"Google Chrome";v="${v}", "Chromium";v="${v}", "Not_A Brand";v="${nb}"`;
-  const CHROME_UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome.split('.')[0]}.0.0.0 Safari/537.36`;
+  // ...on this computer's own system, in the words Chrome itself uses there (it says "Intel Mac OS
+  // X 10_15_7" on every Mac, Apple chips too). Always "Windows" here didn't add up on a Mac or
+  // Linux: the page's own details (client hints, navigator.platform) still said macOS or Linux,
+  // YouTube's player check failed on that, and it stopped signed-out songs after about 43 s.
+  const CHROME_OS = { darwin: 'Macintosh; Intel Mac OS X 10_15_7', win32: 'Windows NT 10.0; Win64; x64' }[process.platform] || (process.arch === 'arm64' ? 'X11; Linux aarch64' : 'X11; Linux x86_64');
+  const CHROME_UA = `Mozilla/5.0 (${CHROME_OS}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_MAJOR}.0.0.0 Safari/537.36`;
   const SC_URL = 'https://soundcloud.com/';
   const SC_WEB = 'https://soundcloud.com', SC_API = 'https://api-v2.soundcloud.com';
   // a desktop Chrome (the mobile site's page carries no list of scripts to find the client id in)
