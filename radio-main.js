@@ -1,0 +1,197 @@
+/* Soranix: Radio Browser (https://www.radio-browser.info/) online radio stations.
+   Zero-auth open API: searches 40,000+ live internet radio stations by name, genre/tag, or country,
+   with local favorites stored in radio.json inside userData. */
+const fs = require('fs');
+const path = require('path');
+const dns = require('dns').promises;
+
+const VERSION = (() => { try { return require('./package.json').version; } catch { return '1.0.0'; } })();
+const UA = `Soranix/${VERSION} (https://github.com/mixooo/Soranix)`;
+const FALLBACK_SERVERS = [
+  'https://de1.api.radio-browser.info',
+  'https://at1.api.radio-browser.info',
+  'https://nl1.api.radio-browser.info',
+];
+
+function register(ipcMain, app) {
+  const FILE = path.join(app.getPath('userData'), 'radio.json');
+  const cache = new Map(); // stationuuid -> raw station object
+  let apiBase = '';
+
+  function loadFavs() {
+    try {
+      const j = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+      return Array.isArray(j.favorites) ? j.favorites : [];
+    } catch { return []; }
+  }
+  function saveFavs(list) {
+    try {
+      fs.mkdirSync(path.dirname(FILE), { recursive: true });
+      fs.writeFileSync(FILE, JSON.stringify({ favorites: list }, null, 2));
+    } catch {}
+  }
+  const favSet = () => new Set(loadFavs().map(s => String(s.videoId || s.stationuuid)));
+
+  async function pickServer() {
+    if (apiBase) return apiBase;
+    try {
+      const ips = await dns.resolve4('all.api.radio-browser.info');
+      if (ips.length) {
+        const ip = ips[Math.floor(Math.random() * ips.length)];
+        const hosts = await dns.reverse(ip).catch(() => []);
+        if (hosts[0]) { apiBase = `https://${hosts[0]}`; return apiBase; }
+      }
+    } catch {}
+    apiBase = FALLBACK_SERVERS[0];
+    return apiBase;
+  }
+
+  async function api(p) {
+    const first = await pickServer();
+    const bases = [first, ...FALLBACK_SERVERS.filter(b => b !== first)];
+    let lastErr;
+    for (const base of bases) {
+      try {
+        const r = await fetch(`${base}${p}`, {
+          headers: { Accept: 'application/json', 'User-Agent': UA },
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!r.ok) throw new Error(`Radio Browser answered ${r.status}`);
+        apiBase = base;
+        return await r.json();
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    throw lastErr || new Error('Could not reach Radio Browser');
+  }
+
+  function station(st, favs = favSet()) {
+    if (!st || !st.stationuuid) return null;
+    cache.set(String(st.stationuuid), st);
+    const url = st.url_resolved || st.url || '';
+    if (!/^https?:\/\//i.test(url)) return null;
+    const country = st.country || st.countrycode || 'Radio';
+    const meta = [st.codec, st.bitrate ? `${st.bitrate} kbps` : '', (st.tags || '').split(',')[0]?.trim()].filter(Boolean).join(' • ');
+    const img = st.favicon && /^https?:\/\//i.test(st.favicon) ? st.favicon : '';
+    return {
+      kind: 'track',
+      videoId: String(st.stationuuid),
+      url: '',
+      type: '',
+      title: String(st.name || 'Radio Station').trim(),
+      artists: [country],
+      album: meta || 'Live Radio',
+      dur: 0,
+      img,
+      imgLarge: img,
+      starred: favs.has(String(st.stationuuid)),
+      link: st.homepage || `https://www.radio-browser.info/history/${st.stationuuid}`,
+    };
+  }
+  const stations = list => {
+    const favs = favSet();
+    return (Array.isArray(list) ? list : []).map(s => station(s, favs)).filter(Boolean);
+  };
+
+  const PAGE = 40, HOME_PAGE = 60;
+  const SHELVES = {
+    topvote: ['Top Voted', '/json/stations/topvote?hidebroken=true'],
+    topclick: ['Most Played', '/json/stations/topclick?hidebroken=true'],
+    lastclick: ['Recently Played', '/json/stations/lastclick?hidebroken=true'],
+    lofi: ['Lo-Fi & Chill', '/json/stations/search?tag=lofi&order=votes&reverse=true&hidebroken=true'],
+    jazz: ['Jazz', '/json/stations/search?tag=jazz&order=votes&reverse=true&hidebroken=true'],
+    rock: ['Rock', '/json/stations/search?tag=rock&order=votes&reverse=true&hidebroken=true'],
+    pop: ['Pop', '/json/stations/search?tag=pop&order=votes&reverse=true&hidebroken=true'],
+    news: ['News & Talk', '/json/stations/search?tag=news&order=votes&reverse=true&hidebroken=true'],
+  };
+
+  const RB_FN = {
+    async signedIn() { return true; },
+    async account() { return { name: 'Radio Browser', handle: 'radio-browser.info' }; },
+    async logout() { return true; },
+    async playlists() { return []; },
+    async liked() { return loadFavs(); },
+
+    async findPage(q, filter, next) {
+      const off = Number(next) || 0;
+      const query = String(q || '').trim();
+      const param = filter === 'tag' ? 'tag' : filter === 'country' ? 'country' : 'name';
+      const list = await api(`/json/stations/search?${param}=${encodeURIComponent(query)}&order=votes&reverse=true&hidebroken=true&limit=${PAGE}&offset=${off}`);
+      const items = stations(list);
+      return { items, next: Array.isArray(list) && list.length >= PAGE ? String(off + PAGE) : null };
+    },
+
+    async home() {
+      const shelves = await Promise.all(Object.entries(SHELVES).map(async ([id, [title, pathUrl]]) => {
+        try {
+          const list = await api(`${pathUrl}&limit=${HOME_PAGE}&offset=0`);
+          return { title, items: stations(list), more: { id, params: null } };
+        } catch {
+          return { title, items: [], more: null };
+        }
+      }));
+      return shelves.filter(s => s.items.length);
+    },
+
+    async shelfMore(id, _params, next) {
+      const [type, at] = next ? String(next).split(':') : [String(id), String(HOME_PAGE)];
+      const off = Number(at) || 0;
+      const def = SHELVES[type];
+      if (!def) throw new Error('unknown section');
+      const list = await api(`${def[1]}&limit=${HOME_PAGE}&offset=${off}`);
+      const items = stations(list);
+      return { items, next: Array.isArray(list) && list.length >= HOME_PAGE ? `${type}:${off + HOME_PAGE}` : null };
+    },
+
+    async like(ids) {
+      const favs = loadFavs();
+      const have = new Set(favs.map(x => String(x.videoId)));
+      for (const rawId of ids || []) {
+        const id = String(rawId);
+        if (have.has(id)) continue;
+        let st = cache.get(id);
+        if (!st) {
+          const res = await api(`/json/stations/byuuid?uuids=${encodeURIComponent(id)}`).catch(() => []);
+          st = Array.isArray(res) ? res[0] : null;
+        }
+        const track = station(st, new Set([id]));
+        if (track) { favs.unshift({ ...track, starred: true }); have.add(id); }
+      }
+      saveFavs(favs);
+      return true;
+    },
+
+    async unlike(ids) {
+      const drop = new Set((ids || []).map(String));
+      saveFavs(loadFavs().filter(x => !drop.has(String(x.videoId))));
+      return true;
+    },
+
+    async stream(id) {
+      const uuid = String(id);
+      let click = null;
+      try { click = await api(`/json/url/${encodeURIComponent(uuid)}`); } catch {}
+      let st = cache.get(uuid);
+      if (!st) {
+        const res = await api(`/json/stations/byuuid?uuids=${encodeURIComponent(uuid)}`).catch(() => []);
+        st = Array.isArray(res) ? res[0] : null;
+      }
+      const streamUrl = click?.url || st?.url_resolved || st?.url || '';
+      if (!/^https?:\/\//i.test(streamUrl)) throw new Error('Could not resolve radio stream URL.');
+      const track = station(st) || {
+        kind: 'track', videoId: uuid, url: '', type: '', title: click?.name || 'Radio Station',
+        artists: ['Radio'], album: 'Live Radio', dur: 0, img: '', imgLarge: '',
+      };
+      const isHls = /\.m3u8(\?|$)/i.test(streamUrl) || Number(st?.hls) === 1;
+      return { url: streamUrl, hls: isHls, track };
+    },
+  };
+
+  ipcMain.handle('rbapi', async (_e, fn, args) => {
+    if (!Object.hasOwn(RB_FN, fn)) throw new Error('unknown Radio Browser call');
+    return RB_FN[fn](...(Array.isArray(args) ? args : []));
+  });
+}
+
+module.exports = { register };
