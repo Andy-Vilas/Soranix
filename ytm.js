@@ -730,10 +730,24 @@ function ytWatch() {
   if (st.ps === 1 && cur && cur.id === sid && !QU.items.length && S.repeat !== 2 && nx && svcOfRow(nx) !== W().row && st.dur && st.dur - st.pos < 1300) {
     YT.advancing = Date.now(); return mixHandoff(S.plCur + 1);
   }
+  const ours = (cur && cur.id === sid) || YT.queuedId === sid;
+  // YouTube Music's own autoplay joins its next song onto the one playing (gapless), so the
+  // "ended" state never comes and the page's length is the joined stream's, not the song's.
+  // A song we didn't start, right after one of ours was at its end, counts as ours having ended.
+  const tookOver = !ours && YT.endOfOurs && Date.now() - YT.endOfOurs < 5000;
+  // (at its end by the list's length: the page's length can be the joined stream's)
+  const len = (cur && cur.id === sid ? cur.dur : YT.queuedItem?.id === sid ? YT.queuedItem.dur : 0) || 0;
+  const atEnd = (st.dur && st.dur - st.pos < 3000) || (len && len - st.pos < 3000);
+  if (ours && atEnd) { YT.endOfOurs = Date.now(); YT.endedId = sid; } else if (tookOver) YT.endOfOurs = 0;
   // a song of ours ended (from the playlist, or one you queued): next one
-  if (st.ps === 0 && ((cur && cur.id === sid) || YT.queuedId === sid)) {
+  if ((st.ps === 0 && ours) || tookOver) {
     YT.advancing = Date.now();
-    if (S.repeat === 2) { ytCall('seek', 0); ytCall('play'); return; }
+    if (S.repeat === 2) {
+      if (!tookOver) { ytCall('seek', 0); ytCall('play'); return; }
+      // (the song that ended again, not YouTube Music's: a queued one is queued once more)
+      if (YT.endedId === YT.queuedId && YT.queuedItem) { QU.items.unshift(YT.queuedItem); return ytPlayQueued(); }
+      return ytPlayIndex(S.plCur);
+    }
     if (QU.items.length) return ytPlayQueued();
     if (S.plCur + 1 < S.now.length || S.repeat === 1 || S.shuffle) ytPlayer.nextTrack();
   }
