@@ -8,7 +8,7 @@
 const { app, BrowserWindow, components, screen, ipcMain, shell, Menu, session, webFrameMain, Notification, Tray, dialog } = require('electron');
 const { PLAYABLE_EXT, UNSUPPORTED_EXT, MIME_BY_EXT, readTags } = require('./local-tags');
 const http = require('http');
-const { spawn, execFile } = require('child_process');
+const { spawn, execFile, execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
@@ -343,8 +343,31 @@ app.whenReady().then(async () => {
   }
 
   // Keep the layer anchored to full display bounds. Normal windows still use the work areas.
+  // macOS: while "Displays have separate Spaces" is on (the default), a window shows on one
+  // display only, so a layer across two displays is drawn on just one of them and the Soranix
+  // windows over the other one never show (#74). There the layer covers one display: the
+  // player's when Soranix starts or the displays change, and it stays there in between.
+  // (The setting only changes after a log out, so it's read once, when a second display shows up.)
+  let separateSpaces = null, layerDisplay = null;
+  const oneDisplay = () => {
+    if (!IS_MAC || screen.getAllDisplays().length < 2) return false;
+    if (separateSpaces === null) {
+      try { separateSpaces = execFileSync('/usr/bin/defaults', ['read', 'com.apple.spaces', 'spans-displays'], { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).trim() !== '1'; }
+      catch { separateSpaces = true; }   // (never set: the default, separate Spaces)
+    }
+    return separateSpaces;
+  };
   const span = () => {
-    const ds = screen.getAllDisplays();
+    let ds = screen.getAllDisplays();
+    if (oneDisplay()) {
+      let d = ds.find(x => x.id === layerDisplay);
+      if (!d) {
+        const on = host && !host.isDestroyed() ? screen.getDisplayMatching(host.getBounds()) : screen.getPrimaryDisplay();
+        d = ds.find(x => x.id === on.id) || ds[0];
+        layerDisplay = d.id;
+      }
+      ds = [d];
+    }
     const L = Math.min(...ds.map(d => d.bounds.x)), T = Math.min(...ds.map(d => d.bounds.y));
     const R = Math.max(...ds.map(d => d.bounds.x + d.bounds.width)), B = Math.max(...ds.map(d => d.bounds.y + d.bounds.height));
     const prim = screen.getPrimaryDisplay().id;
@@ -505,9 +528,10 @@ app.whenReady().then(async () => {
   // instead of where it was asked to go (seen after a restart: at the second screen's top left).
   // The page still draws as if the layer started at the desktop's corner, so every Soranix window
   // landed off screen, leaving only the host's picture, which can't be clicked. Put it back.
+  // (macOS with a second display does it too: the one-display layer came up 74 pt too high.)
   let layerFixAt = 0;
   const keepLayerPlace = () => {
-    if (!IS_LINUX || !win || win.isDestroyed() || !win.isVisible() || visualizerFullscreen) return;
+    if (!(IS_LINUX || oneDisplay()) || !win || win.isDestroyed() || !win.isVisible() || visualizerFullscreen) return;
     const want = span().bounds, b = win.getBounds();
     if (b.x === want.x && b.y === want.y && b.width === want.width && b.height === want.height) return;
     if (Date.now() - layerFixAt < 1000) return;   // (never a tug of war with the window manager)
@@ -2828,6 +2852,7 @@ app.whenReady().then(async () => {
 
   const fit = () => {
     if (!win || win.isDestroyed()) return;
+    layerDisplay = null;   // (displays changed: the layer's display is picked again)
     const sp = span();
     win.setBounds(sp.bounds);
     if (shapeKey) setShape(shapeRects, true);
