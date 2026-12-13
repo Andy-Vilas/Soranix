@@ -52,3 +52,13 @@ html.android .win.hidden .sx-grip { display: none; }
 /* a window being moved in the stack (its title bar dragged): it follows the finger */
 html.android .win.sx-moving { z-index: 60 !important; opacity: .85; box-shadow: 0 6px 18px #000a; }
 html.android .win.classic .title { touch-action: none; }
+/* the logo's service switch: one long row of 8 services was far wider than the screen (Spotify,
+   the first, was off its left edge): here two rows of four, as wide as the player, and the
+   service playing now lit up in place of the sliding knob (which only works in one row) */
+html.android .svc-toggle { display: grid; grid-template-columns: repeat(4, 1fr); width: 263px !important; height: auto; }
+html.android .svc-toggle span { line-height: 22px; }
+html.android .svc-toggle .knob { display: none; }
+html.android .svc-toggle.on-spotify span[data-s=spotify], html.android .svc-toggle.on-ytm span[data-s=ytm],
+html.android .svc-toggle.on-sc span[data-s=sc], html.android .svc-toggle.on-lf span[data-s=lf],
+html.android .svc-toggle.on-nd span[data-s=nd], html.android .svc-toggle.on-px span[data-s=px],
+html.android .svc-toggle.on-rb span[data-s=rb], html.android .svc-toggle.on-pd span[data-s=pd] { background: #2c2e4a; box-shadow: inset 0 0 0 1px #7a7d96; }
