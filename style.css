@@ -300,7 +300,7 @@ input:not([type]):focus{box-shadow:inset 0 0 0 1px #0a0}
 .lib-dl{margin-left:auto;width:24px;height:22px;font-size:14px;line-height:20px;padding:0}
 .lib-dl + .lyr-btn{margin-left:2px}
 .lib-dl:disabled{opacity:.5;cursor:progress}
-.npbtn{display:flex;align-items:center;gap:5px;height:20px;padding:0 9px 0 6px;cursor:pointer;
+.npbtn{white-space:nowrap;display:flex;align-items:center;gap:5px;height:20px;padding:0 9px 0 6px;cursor:pointer;
   font:bold 11px/18px var(--font);color:#e6e8f2;border:1px solid #000;
   background:linear-gradient(#5b5e78,#34364a);box-shadow:inset 1px 1px 0 #8a8daa}
 .npbtn i{width:6px;height:6px;background:#2a4a2a;border:1px solid #000}
