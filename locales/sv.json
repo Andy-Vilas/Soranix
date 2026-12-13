@@ -1785,6 +1785,13 @@
   "yt-dlp and ffmpeg are not ready yet": "yt-dlp och ffmpeg är inte redo än",
   "no songs to download": "inga låtar att hämta",
   "Download __I18N_0__": "Hämta __I18N_0__",
+  "Sort by __I18N_0__": "Sortera efter __I18N_0__",
+  "Sort by album": "Sortera efter album",
+  "How local song lists are ordered": "Hur listor med lokala låtar sorteras",
+  "Sort: Title ▾": "Sortering: Titel ▾",
+  "Sort: Artist ▾": "Sortering: Artist ▾",
+  "Sort: Album ▾": "Sortering: Album ▾",
+  "Sort: File name ▾": "Sortering: Filnamn ▾",
   "@values": {
     "*|Songs": "låtar",
     "*|Artists": "artister",

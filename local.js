@@ -221,7 +221,8 @@ async function lfLyrics(t) {
    An album's own page always keeps track-number order. The choice is remembered. */
 const LF_SORTS = [['title', 'Title'], ['artist', 'Artist'], ['album', 'Album'], ['file', 'File name']];
 const lfSortKey = () => LF_SORTS.some(([k]) => k === LS.get('lfSort')) ? LS.get('lfSort') : 'title';
-const lfCmp = (a, b) => String(a || '').localeCompare(String(b || ''), undefined, { sensitivity: 'base', numeric: true });
+const LF_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });   // (one for all: much faster with big libraries)
+const lfCmp = (a, b) => LF_ORDER.compare(String(a || ''), String(b || ''));
 function lfSortRows(rows) {
   const by = {
     title: (a, b) => lfCmp(a.title, b.title) || lfCmp(a.artist, b.artist) || lfCmp(a.path, b.path),
@@ -238,7 +239,7 @@ function lfSortMenu(e) {
       LS.set('lfSort', k); lfTreeHead();
       const v = L.view;
       if (v?.kind === 'track' && v.node?.startsWith('lf:') && !v.node.startsWith('lf:album:')) {
-        v.rows = lfSortRows(v.rows); renderView();
+        v.rows = lfSortRows(v.rows); L.sel.clear(); L.anchor = -1; renderView();   // (the selected rows hold other songs now)
       }
     },
   })));
