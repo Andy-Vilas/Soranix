@@ -290,3 +290,45 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
     }
   }, true);
 })();
+
+/* Settings > Startup sound: on the desktop the sound file is copied into Soranix's settings folder;
+   here it's picked with Android's file picker and kept in the app (IndexedDB), so it still plays if
+   the original moves. app.js plays it once when Soranix starts (not when switching services). */
+(() => {
+  const TYPES = { mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac' };
+  const db = () => new Promise((ok, no) => {
+    const r = indexedDB.open('soranix-startup-sound', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('s');
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  });
+  const tx = async (mode, fn) => {
+    const d = await db();
+    return new Promise((ok, no) => {
+      const t = d.transaction('s', mode), q = fn(t.objectStore('s'));
+      t.oncomplete = () => { ok(q?.result); d.close(); }; t.onerror = () => { no(t.error); d.close(); };
+    });
+  };
+  // (the picker opens right away, while the tap that asked for it still counts)
+  const choose = () => new Promise(resolve => {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = 'audio/*';
+    i.onchange = () => resolve(i.files[0] || null);
+    i.addEventListener('cancel', () => resolve(null));
+    i.click();
+  });
+  window.desktop.startupSound = async fn => {
+    if (fn === 'pick') {
+      const f = await choose();
+      if (!f) return null;
+      const ext = (/\.([^.]+)$/.exec(f.name) || [])[1]?.toLowerCase() || '';
+      const mime = TYPES[ext] || (/^audio\//.test(f.type) ? f.type : '');
+      if (!mime) throw new Error('not a sound file Soranix can play');
+      if (f.size > 20 * 1048576) throw new Error('that file is over 20 MB: pick a short sound');
+      const m = { name: f.name, mime, data: await f.arrayBuffer() };
+      await tx('readwrite', s => s.put(m, 'sound'));
+      return { name: m.name, mime };
+    }
+    if (fn === 'clear') { await tx('readwrite', s => s.delete('sound')); return true; }
+    if (fn === 'get') return (await tx('readonly', s => s.get('sound'))) || null;
+    throw new Error('unknown startup sound call');
+  };
+})();
