@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 
-function register({ ipcMain, app, BrowserWindow, session, shell, getWin, openLink, ICON, ROOT, isQuitting, CHROME_UA, CHROME_MAJOR, CH_BRANDS }) {
+function register({ ipcMain, app, BrowserWindow, session, shell, getWin, openLink, ICON, ROOT, isQuitting, CHROME_UA, CHROME_MAJOR, CH_BRANDS, language }) {
   let scw = null;   // the SoundCloud window (scWindow)
   // ---------------------------------------------------------------- SoundCloud (test)
   // Like Aurora: Soranix asks SoundCloud's web API itself (api-v2.soundcloud.com, the API the
@@ -306,7 +306,7 @@ function register({ ipcMain, app, BrowserWindow, session, shell, getWin, openLin
     if (!a) return null;
     if (a.kind === 'track') return scSong(a);
     const pic = a.artwork_url || a.avatar_url || a.calculated_artwork_url || a.user?.avatar_url, img = scArt(pic, 't200x200'), imgLarge = scArt(pic, 't500x500');
-    if (a.kind === 'user') return { type: 'artist', id: scPath(a.permalink_url), name: a.username || a.full_name || '', sub: [a.city, a.followers_count != null ? `${Number(a.followers_count).toLocaleString('en')} followers` : ''].filter(Boolean).join(' • '), img, imgLarge };
+    if (a.kind === 'user') return { type: 'artist', id: scPath(a.permalink_url), name: a.username || a.full_name || '', sub: [a.city, a.followers_count != null ? `${Number(a.followers_count).toLocaleString(language?.() || 'en')} followers` : ''].filter(Boolean).join(' • '), img, imgLarge };
     if (/playlist/.test(a.kind || '')) {
       const album = /album|ep|single|compilation/i.test(a.set_type || '');
       return { type: album ? 'album' : 'playlist', id: a.kind === 'system-playlist' && a.urn ? 'urn:' + a.urn : scPath(a.permalink_url), name: a.title || a.short_title || '',

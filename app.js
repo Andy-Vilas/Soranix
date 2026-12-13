@@ -288,7 +288,7 @@ function onState(s) {
   const changed = (S.track?.uri) !== (t?.uri);
   Object.assign(S, { track: t, paused: s.paused, pos: s.position, dur: s.duration, ts: performance.now(), shuffle: s.shuffle, repeat: s.repeat_mode });
   if (!s.paused) S.stopped = false;
-  if (changed && S.track && S.sleepEnd) { S.sleepEnd = false; S.player?.pause(); showMsg('SLEEP TIMER: GOOD NIGHT', 4000); }
+  if (changed && S.track && S.sleepEnd) { S.sleepEnd = false; YT.endOfOurs = 0; S.player?.pause(); showMsg('SLEEP TIMER: GOOD NIGHT', 4000); }
   if (changed) { S.marqX = 0; renderPL(); markLibCurrent(); lyricsForCurrent(); eqSongChanged(t); queuePlayed(t); upNextSoon(); setTimeout(() => reportPlayer(), 1500); notePlayContext(s, t); }
   if (RADIO.on) radioTick(changed, s.paused);
   osMedia(changed);
@@ -522,7 +522,15 @@ function setBal(b) {
   $('#bal').style.setProperty('--h', Math.round(120 - Math.abs(b) * 1.2));
   skinSliders();
 }
-function showMsg(text, ms = 1200) { S.msg = text; S.msgUntil = performance.now() + ms; }
+/* a text of Soranix's own in the language picked in Settings (i18n.js) */
+const tr = s => window.I18n?.t(s) || s;
+const byOwner = o => `${tr('by')} ${o || tr('someone else')}`;
+// (the scrolling line is kept ready-made: made again when the language changes)
+document.addEventListener('soranix-language-change', () => {
+  renderStatus(); setupPixelText(); renderUpNext(); renderQueue();
+  setPx($('#vz-name'), tr(VZ_STYLES[VZ.style][1].toUpperCase()));
+});
+function showMsg(text, ms = 1200) { S.msg = tr(text); S.msgUntil = performance.now() + ms; }
 function renderStatus() {
   const st = $('#playstate');
   st.className = 'playstate ' + (!S.track || S.stopped ? 'stopped' : S.paused ? 'paused' : 'playing');
@@ -540,7 +548,7 @@ function renderStatus() {
     const idx = S.now.findIndex(x => x.uri === S.track.uri || x.id === S.track.id);
     S.marqBase = `${idx >= 0 ? idx + 1 + '. ' : ''}${S.track.artists.map(a => a.name).join(', ')} - ${S.track.name} (${fmt(S.dur)})`;
   } else {
-    S.marqBase = YT.on ? `SORANIX - ${W().up} - PRESS EJECT TO PICK SOMETHING` : S.me ? 'SORANIX - PRESS EJECT OR PL TO PICK SOMETHING' : 'SORANIX - CONNECT YOUR SPOTIFY ACCOUNT IN THE LIBRARY WINDOW';
+    S.marqBase = tr(YT.on ? `SORANIX - ${W().up} - PRESS EJECT TO PICK SOMETHING` : S.me ? 'SORANIX - PRESS EJECT OR PL TO PICK SOMETHING' : 'SORANIX - CONNECT YOUR SPOTIFY ACCOUNT IN THE LIBRARY WINDOW');
   }
 }
 
@@ -574,20 +582,41 @@ function drawTime() {
    this is a simulated analyzer that moves with play/pause. */
 const vis = { bars: new Array(19).fill(0), peaks: new Array(19).fill(0), phase: [...Array(19)].map(() => Math.random() * 6.28) };
 let visIdle = false;
+// The player's analyser in the skin's own colours when it has them (viscolor.txt, 24 colours as
+// in Winamp: 0 the background, 1 its dots, 2-17 the bars from the top row down, 18-22 the
+// oscilloscope, brightest in the middle, 23 the peaks); otherwise Soranix's green / yellow / red
+const visSkin = () => (SKIN.on && SKIN.vis?.length >= 24 ? SKIN.vis : null);
+const OSC_ROW = [3, 3, 2, 2, 1, 1, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4];
+function visBg(c, W, H) {
+  const v = visSkin(); if (!v) return;
+  c.fillStyle = v[0]; c.fillRect(0, 0, W, H);
+  c.fillStyle = v[1]; for (let x = 0; x < W; x += 2) for (let y = 1; y < H; y += 2) c.fillRect(x, y, 1, 1);
+}
+function visBarColor(y, H) {   // (y counted up from the bottom row)
+  const v = visSkin(); if (v) return v[2 + Math.min(15, Math.floor((H - 1 - y) * 16 / H))];
+  const f = y / H; return f > 0.8 ? '#e02000' : f > 0.55 ? '#e0c000' : '#00c000';
+}
+const visPeakColor = () => visSkin()?.[23] || '#a8a8c8';
+function visOscColor(row, H) {  // (row counted down from the top)
+  // (Winamp's middle is row 7 of 16; this oscilloscope's is row 8, hence the row above)
+  const v = visSkin(); return v ? v[18 + OSC_ROW[Math.max(0, Math.min(15, Math.floor(row * 16 / H) - 1))]] : '#00e000';
+}
 function drawVis() {
   const cv = $('#viscv'), c = cv.getContext('2d'), W = cv.width, H = cv.height;
   const playing = S.track && !S.paused && !S.stopped, t = performance.now() / 1000;
-  const settled = !playing && vis.bars.every(b => b < 0.01) && vis.peaks.every(p => p < 0.02);
+  // (the oscilloscope has no bars to fall: it's done as soon as the music stops)
+  const settled = !playing && (S.visMode !== 0 || (vis.bars.every(b => b < 0.01) && vis.peaks.every(p => p < 0.02)));
   if (settled && visIdle) return; // already blank: no repaint
   visIdle = settled;
   c.clearRect(0, 0, W, H);
   if (S.visMode === 2) return;
+  if (!settled) visBg(c, W, H);
   if (playing && audioLive()) return drawRealVis(c, W, H);
   if (S.visMode === 1) {
-    c.fillStyle = '#00e000';
     for (let x = 0; x < W; x++) {
       const a = playing ? Math.sin(x * 0.35 + t * 9) * 0.45 + Math.sin(x * 0.11 - t * 5) * 0.35 + (Math.random() - 0.5) * 0.3 : 0;
-      c.fillRect(x, Math.round(H / 2 + a * (H / 2 - 1)), 1, 1);
+      const y = Math.round(H / 2 + a * (H / 2 - 1));
+      c.fillStyle = visOscColor(y, H); c.fillRect(x, y, 1, 1);
     }
     return;
   }
@@ -602,8 +631,8 @@ function drawVis() {
     vis.bars[i] = target > vis.bars[i] ? target : Math.max(0, vis.bars[i] - 0.05);
     vis.peaks[i] = vis.bars[i] > vis.peaks[i] ? vis.bars[i] : Math.max(0, vis.peaks[i] - 0.012);
     const bh = Math.round(vis.bars[i] * H), x = i * 4;
-    for (let y = 0; y < bh; y++) { const f = y / H; c.fillStyle = f > 0.8 ? '#e02000' : f > 0.55 ? '#e0c000' : '#00c000'; c.fillRect(x, H - 1 - y, 3, 1); }
-    if (vis.peaks[i] > 0.02) { c.fillStyle = '#a8a8c8'; c.fillRect(x, H - 1 - Math.round(vis.peaks[i] * (H - 1)), 3, 1); }
+    for (let y = 0; y < bh; y++) { c.fillStyle = visBarColor(y, H); c.fillRect(x, H - 1 - y, 3, 1); }
+    if (vis.peaks[i] > 0.02) { c.fillStyle = visPeakColor(); c.fillRect(x, H - 1 - Math.round(vis.peaks[i] * (H - 1)), 3, 1); }
   }
 }
 function drawMarquee(now) {
@@ -678,7 +707,7 @@ function setupPL() {
     ['Reverse order', () => { S.pl.reverse(); S.plSel.clear(); renderPL(); }],
     ['Sort by title', () => { S.pl.sort((a, b) => a.name.localeCompare(b.name)); S.plSel.clear(); renderPL(); }],
     ['Sort by artist', () => { S.pl.sort((a, b) => a.artist.localeCompare(b.artist)); S.plSel.clear(); renderPL(); }],
-    ['Sort by file name', () => { const fn = t => (t.path || '').split(/[\\/]/).filter(Boolean).pop() || t.name || ''; S.pl.sort((a, b) => fn(a).localeCompare(fn(b))); S.plSel.clear(); renderPL(); }],
+    ['Sort by file name', () => { const fn = t => (t.path || '').split(/[\\/]/).filter(Boolean).pop() || t.name || ''; S.pl.sort((a, b) => fn(a).localeCompare(fn(b), undefined, { sensitivity: 'base', numeric: true })); S.plSel.clear(); renderPL(); }],
   ]);
   $('#pl-list').onclick = e => openMenu(e, [
     // (a skin has no picture for the My lists button: it's here too)
@@ -845,9 +874,9 @@ function toggleMyLists(on = !isShown('mx')) {
 function renderMyLists() {
   const box = $('#mx-lists'); if (!box) return;
   box.innerHTML = MIX.lists.length ? MIX.lists.map(l => {
-    const n = { sp: 0, yt: 0, sc: 0, lf: 0, nd: 0, px: 0, pd: 0 }; l.songs.forEach(s => n[svcOfRow(s)]++);
+    const n = { sp: 0, yt: 0, sc: 0, lf: 0, nd: 0, px: 0, rb: 0, pd: 0 }; l.songs.forEach(s => n[svcOfRow(s)]++);
     return `<div class="mx-list${l.id === MXV.sel ? ' sel' : ''}" data-id="${esc(l.id)}" title="${esc(l.name)}">` +
-      `<span class="n">${esc(l.name)}</span><span class="c"><b class="svc-sp" title="Spotify songs">${n.sp}</b> <b class="svc-yt" title="YouTube Music songs">${n.yt}</b> <b class="svc-sc" title="SoundCloud songs">${n.sc}</b> <b class="svc-lf" title="Local songs">${n.lf}</b>${n.nd ? ` <b class="svc-nd" title="Navidrome songs">${n.nd}</b>` : ''}${n.px ? ` <b class="svc-px" title="Plex songs">${n.px}</b>` : ''}${n.pd ? ` <b class="svc-pd" title="Pandora songs">${n.pd}</b>` : ''}</span></div>`;
+      `<span class="n">${esc(l.name)}</span><span class="c"><b class="svc-sp" title="Spotify songs">${n.sp}</b> <b class="svc-yt" title="YouTube Music songs">${n.yt}</b> <b class="svc-sc" title="SoundCloud songs">${n.sc}</b> <b class="svc-lf" title="Local songs">${n.lf}</b>${n.nd ? ` <b class="svc-nd" title="Navidrome songs">${n.nd}</b>` : ''}${n.px ? ` <b class="svc-px" title="Plex songs">${n.px}</b>` : ''}${n.rb ? ` <b class="svc-rb" title="Radio stations">${n.rb}</b>` : ''}${n.pd ? ` <b class="svc-pd" title="Pandora songs">${n.pd}</b>` : ''}</span></div>`;
   }).join('') : '<div class="mx-empty">No lists yet.<br>Press New, or Save playlist window.</div>';
   const l = mixById(MXV.sel);
   $('#mx-head').textContent = l ? `${l.name}  \u00B7  ${songs(l.songs.length)}` : '';
@@ -1431,7 +1460,7 @@ async function openPlaylist(p) {
   const mine = S.me && (p.ownerId === S.me.id || p.collab);
   if (!mine && await spwReady()) return openOwnPlaylist(p);
   if (!mine) {
-    const base = { node: 'pl:' + p.id, kind: 'track', title: p.name, sub: 'by ' + (p.owner || 'someone else'), img: p.img, ctx: p.uri };
+    const base = { node: 'pl:' + p.id, kind: 'track', title: p.name, sub: byOwner(p.owner), img: p.img, ctx: p.uri };
     const none = "Spotify didn't share this playlist's songs (a private playlist can't be listed). You can still press Play to hear it.";
     if (!window.desktop?.spotifyEmbed) return setView({ ...base, rows: [], empty: none });
     setView({ ...base, rows: [], loading: true });
@@ -1450,7 +1479,7 @@ async function openPlaylist(p) {
 async function openOwnPlaylist(p) {
   const node = 'pl:' + p.id;
   const mapItem = (it, pos) => { const r = mapTrack(it.item || it.track, { ctx: p.uri }); if (r) { r.pos = pos; if (it.uid) r.uid = it.uid; } return r; };
-  const base = { node, kind: 'track', title: p.name, sub: 'by ' + (p.owner || 'someone else'), img: p.img, ctx: p.uri };
+  const base = { node, kind: 'track', title: p.name, sub: byOwner(p.owner), img: p.img, ctx: p.uri };
   const c = await DB.get(node);
   if (c && p.snapshot && c.snapshot === p.snapshot) {
     // nothing changed on Spotify since we saved it: no requests at all (More continues where the saved part ends)
@@ -1762,9 +1791,14 @@ function setZoom(z) {
   savePos(); keepVisible(); updateClutter();
 }
 /* a size as a percent of Normal on this monitor (Size > Custom) */
-const zoomPct = z => Math.round(z * (window.devicePixelRatio || 1) * 100);
-/* Size that maps one drawn pixel to exactly N screen pixels (crisp, no blur) on this monitor. */
-const crispZoom = n => +(n / (window.devicePixelRatio || 1)).toFixed(4);
+const zoomPct = z => Math.round(z * (window.devicePixelRatio || 1) / pxUnit() * 100);
+/* Screen pixels per "pixel" of Normal: 1 on ordinary screens, 2 on Retina / HiDPI (so Normal is the
+   same apparent size as on a regular screen, not half of it). Fractional scales (125%, 150%) stay at 1. */
+const pxUnit = () => Math.max(1, Math.floor(window.devicePixelRatio || 1));
+/* Size that maps one drawn pixel to exactly N units of screen pixels (crisp, no blur) on this monitor. */
+const crispZoom = n => +(n * pxUnit() / (window.devicePixelRatio || 1)).toFixed(4);
+/* the desktop app's first-run size: Normal on Retina / HiDPI, Double on ordinary screens */
+const defaultZoom = () => crispZoom(pxUnit() > 1 ? 1 : 2);
 /* Monitors' usable areas in page coordinates. In the desktop app the page spans every
    monitor; in a browser it's just the page. */
 function displays() {
@@ -1919,8 +1953,8 @@ function setupWindows() {
   // desktop app: classic 1x size by default (the size you use); browser: fit the window
   // desktop app: crisp double size (every drawn pixel = 2x2 screen pixels, like the classic
   // player's double-size mode). One-time switch for anyone still on the older smooth size.
-  if (window.desktop && !LS.get('crispV1')) { LS.set('crispV1', true); LS.set('zoom', crispZoom(2)); LS.del('pos'); }
-  const z = LS.get('zoom', window.desktop ? crispZoom(2) : innerHeight >= 980 ? 2 : innerHeight >= 760 ? 1.5 : 1);
+  if (window.desktop && !LS.get('crispV1')) { LS.set('crispV1', true); LS.set('zoom', defaultZoom()); LS.del('pos'); }
+  const z = LS.get('zoom', window.desktop ? defaultZoom() : innerHeight >= 980 ? 2 : innerHeight >= 760 ? 1.5 : 1);
   document.documentElement.style.setProperty('--z', z);
   const vis = LS.get('shown', { eq: false, pl: false, lib: true });
   for (const k of ['eq', 'pl', 'lib']) winEl(k).classList.toggle('hidden', !vis[k]);
@@ -2010,7 +2044,7 @@ function showMenuLevel(items, x, y, depth, parentRect) {
   el.className = 'menu';
   el.innerHTML = items.map((it, i) => it === '-' ? '<hr>' :
     `<div class="mi${it.disabled ? ' dis' : ''}${it.sub ? ' has-sub' : ''}" data-i="${i}">` +
-    `<span class="ck">${it.check ? '✓' : ''}</span><span class="lb">${esc(it.label)}</span>` +
+    `<span class="ck">${it.check ? '✓' : ''}</span><span class="lb">${esc(window.I18n?.t(it.label) || it.label)}</span>` +
     `<span class="ky">${esc(it.key || '')}</span><span class="ar">${it.sub ? '▶' : ''}</span></div>`).join('');
   $('#desktop').appendChild(el);
   el.style.display = 'block';
@@ -2183,7 +2217,31 @@ async function isLiked(uris) {
   catch { return null; }
 }
 function goArtist(id) { return openArtistInfo(id); }
+/* Go to album: Spotify asks for the album; My music (local) opens it from its Albums; Navidrome,
+   Plex and YouTube Music open it by the album id their songs carry (YouTube Music: asked for when
+   a song saved before didn't keep it). SoundCloud songs don't say which album they're on, so the
+   menu leaves the item out there; YouTube Music videos aren't on an album, so it's greyed out. */
+function canGoAlbum(t) {
+  if (!t || t.episode) return false;
+  const svc = svcOfRow(t);
+  if (svc === 'lf') return locOn() && !!lfFindAlbum(t);
+  if (svc === 'nd' || svc === 'px') return YT.on && YT.svc === svc && !!t.albumId;
+  if (svc === 'yt') return YT.on && YT.svc === 'ytm' && !!(t.albumId || t.album);
+  return svc === 'sp' && !YT.on;
+}
 function goAlbum(t) {
+  const svc = svcOfRow(t);
+  if (svc === 'lf') return lfGoAlbum(t);
+  if (svc === 'nd' || svc === 'px') {
+    showWin('lib', true);
+    return ytOpenItem({ type: 'album', id: t.albumId, name: t.album || 'Album', artist: t.artist || '', img: t.img, imgLarge: t.imgLarge });
+  }
+  if (svc === 'yt') return act('Go to album', async () => {
+    const id = t.albumId || (await ytCall('song', t.id))?.albumId;
+    if (!id) return showMsg('NO ALBUM FOR THIS SONG', 2000);
+    showWin('lib', true);
+    return ytOpenItem({ type: 'album', id, name: t.album || 'Album', artist: t.artist || '', img: t.img, imgLarge: t.imgLarge });
+  });
   return act('Go to album', async () => {
     let id = t.albumId;
     if (!id) id = (await api('/tracks/' + (t.id || idOf(t.uri)))).album.id;
@@ -2252,7 +2310,8 @@ async function songMenu(e, tracks, src) {
     artists.length > 1
       ? { label: 'Go to artist', key: 'Alt+A', sub: artists.map(a => ({ label: a.name, fn: () => (YT.on ? openWebArtist({ name: a.name }) : goArtist(a.id)) })) }
       : { label: 'Go to artist', key: 'Alt+A', disabled: YT.on ? !artists[0]?.name : !artists[0]?.id, fn: () => (YT.on ? openWebArtist({ name: artists[0].name }) : goArtist(artists[0].id)) },
-    { label: 'Go to album', key: 'A', disabled: !one || one.episode, fn: () => goAlbum(one) },
+    // (marked web in My music, Navidrome, Plex and YouTube Music, which can open albums too)
+    { label: 'Go to album', key: 'A', web: YT.on && ['lf', 'nd', 'px', 'ytm'].includes(YT.svc), disabled: !canGoAlbum(one), fn: () => goAlbum(one) },
     '-',
     // a link to each song's own page, on its own service (Spotify, YouTube Music, SoundCloud)
     { label: 'Share', key: 'S', web: true, disabled: !tracks.length, sub: () => [
@@ -2377,7 +2436,10 @@ function optionsMenu(e) {
 }
 
 function settingsItems() {
+  const languages = window.I18n?.languages || [{ code: 'en', name: 'English' }];
+  const currentLanguageName = languages.find(x => x.code === window.I18n?.language)?.name || 'English';
   return [
+    { label: 'Language: ' + currentLanguageName, sub: async () => { await window.I18n?.ready; return (window.I18n?.languages || [{ code: 'en', name: 'English' }]).map(x => ({ label: x.name, check: window.I18n?.language === x.code, fn: async () => { await window.I18n?.setLanguage(x.code); closeMenus(); showMsg(window.I18n?.t('Language changed to ' + x.name) || ('Language changed to ' + x.name), 1800); } })); } },
     { label: 'Music service: ' + (YT.on ? W().name : 'Spotify'), sub: serviceMenu },
     { label: 'Discord activity...', fn: discordSettings },
     { label: 'Last.fm' + (lfOn() ? ' (scrobbling)' : ''), sub: lastfmItems },
@@ -3946,8 +4008,9 @@ const PXF = (() => {
     '-': '...|...|###|...|...', '+': '...|.#.|###|.#.|...', '=': '...|###|...|###|...', '_': '...|...|...|...|###',
     '/': '..#|..#|.#.|#..|#..', '\\': '#..|#..|.#.|..#|..#', '(': '.#|#.|#.|#.|.#', ')': '#.|.#|.#|.#|#.',
     '[': '##|#.|#.|#.|##', ']': '##|.#|.#|.#|##', '*': '...|#.#|.#.|#.#|...', "'": '#|#|.|.|.', '"': '#.#|#.#|...|...|...',
-    '!': '#|#|#|.|#', '?': '##.|..#|.#.|...|.#.', '&': '.#.|#.#|.#.|#.#|.##', '%': '#.#|..#|.#.|#..|#.#',
+    '\u2013': '...|...|###|...|...', '\u2026': '.....|.....|.....|.....|#.#.#', '!': '#|#|#|.|#', '?': '##.|..#|.#.|...|.#.', '&': '.#.|#.#|.#.|#.#|.##', '%': '#.#|..#|.#.|#..|#.#',
     '#': '#.#|###|#.#|###|#.#', '<': '..#|.#.|#..|.#.|..#', '>': '#..|.#.|..#|.#.|#..', '@': '###|#.#|#.#|#..|.##',
+    'Å': '.#.|...|###|#.#|###', 'Ä': '#.#|...|###|#.#|###', 'Ö': '#.#|...|###|#.#|###', 'É': '..#|##.|#..|##.|###',
     '~': '....|.#.#|#.#.|....|....', '|': '#|#|#|#|#', '$': '.##|##.|.#.|.##|##.',
   };
   const out = {};
@@ -3981,7 +4044,7 @@ function setPx(el, text, bold = el?.dataset?.pxBold === '1') {
 }
 /* Static labels marked data-px in the page. */
 function setupPixelText() {
-  $$('[data-px]').forEach(el => setPx(el, el.dataset.px || el.textContent));
+  $$('[data-px]').forEach(el => setPx(el, tr(el.dataset.px || el.textContent)));
 }
 
 /* ------------------------------------------------------------------ resizable windows, columns, sidebar
@@ -3997,6 +4060,7 @@ function applySizes() {
   }
   if (sz.pl) { $('#w-pl .zoom').style.width = sz.pl[0] + 'px'; $('#pllist').style.height = sz.pl[1] + 'px'; }
   if (sz.qu) { $('#w-qu .zoom').style.width = sz.qu[0] + 'px'; $('#qu-list').style.height = sz.qu[1] + 'px'; }
+  if (sz.eq) { $('#w-eq .zoom').style.width = sz.eq[0] + 'px'; $('#upn-list').style.height = sz.eq[1] + 'px'; }
   if (sz.vz) { $('#w-vz .zoom').style.width = sz.vz[0] + 'px'; $('#vz-cv').style.height = sz.vz[1] + 'px'; }
   const tw = LS.get('treeW'); if (tw) $('.treecol').style.width = tw + 'px';
 }
@@ -4013,6 +4077,23 @@ function dragResize(handle, onMove, onDone) {
     handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', up);
   });
 }
+/* Snap a dragged resize edge to the edges of the other windows (and the monitor edges),
+   with the same 10px magnetism dragging a window already has, so bottoms and sides line
+   up exactly instead of a few pixels off. w/h are the proposed outer size of el; only the
+   edges being dragged (dir) snap. Returns the adjusted [w, h]. */
+function snapResize(el, w, h, dir, minW, minH) {
+  const SN = 10, x = el.offsetLeft, y = el.offsetTop;
+  const others = $$('.win').filter(o => o !== el && !o.classList.contains('hidden'));
+  if (dir.includes('r')) {
+    const cands = [...others.flatMap(o => [o.offsetLeft, o.offsetLeft + o.offsetWidth]), ...displays().map(d => d.x + d.w)];
+    for (const c of cands) if (Math.abs(x + w - c) < SN && c - x >= minW) { w = c - x; break; }
+  }
+  if (dir.includes('b')) {
+    const cands = [...others.flatMap(o => [o.offsetTop, o.offsetTop + o.offsetHeight]), ...displays().map(d => d.y + d.h)];
+    for (const c of cands) if (Math.abs(y + h - c) < SN && c - y >= minH) { h = c - y; break; }
+  }
+  return [w, h];
+}
 function setupResizing() {
   for (const [k, [minW, minH]] of Object.entries(RESIZABLE)) {
     const el = winEl(k);
@@ -4021,24 +4102,34 @@ function setupResizing() {
       h.className = 'rz rz-' + dir; el.appendChild(h);
       let w0, h0;
       const mv = (dx, dy) => {
-        if (dir.includes('r')) el.style.width = Math.max(minW, w0 + dx) + 'px';
-        if (dir.includes('b')) el.style.height = Math.max(minH, h0 + dy) + 'px';
+        const [w, h] = snapResize(el, Math.max(minW, w0 + dx), Math.max(minH, h0 + dy), dir, minW, minH);
+        if (dir.includes('r')) el.style.width = w + 'px';
+        if (dir.includes('b')) el.style.height = h + 'px';
         if (k === 'lyr' && LYR.lines) padLyrics();
       };
       mv.start = () => { w0 = el.offsetWidth; h0 = el.offsetHeight; };
       dragResize(h, mv, () => { saveSize(k, el.offsetWidth, el.offsetHeight); if (k === 'lyr') LYR.cur = -2; });
     }
   }
+  // the classic grips size in drawn pixels (the window is zoomed); convert to the outer
+  // size, snap that, and convert back, so their edges magnetise like the other windows'
+  const snapGrip = (el, w, h, w0, h0, ow0, oh0, k, minW, minH) => {
+    const [ow, oh] = snapResize(el, ow0 + (w - w0) * k, oh0 + (h - h0) * k, 'rb',
+      ow0 + (minW - w0) * k, oh0 + (minH - h0) * k);
+    return [Math.round(w0 + (ow - ow0) / k), Math.round(h0 + (oh - oh0) / k)];
+  };
   // playlist: classic grip in the bottom-right corner; sizes in drawn pixels (the window is zoomed)
   const z = $('#w-pl .zoom'), list = $('#pllist');
   const grip = document.createElement('div'); grip.className = 'plgrip'; grip.title = 'Drag to resize'; z.appendChild(grip);
-  let pw0, ph0;
+  let pw0, ph0, pow0, poh0;
   const pmv = (dx, dy) => {
     const k = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1;
-    z.style.width = Math.max(275, Math.round(pw0 + dx / k)) + 'px';
-    list.style.height = Math.max(58, Math.round(ph0 + dy / k)) + 'px';
+    const [w, h] = snapGrip(winEl('pl'), Math.max(275, pw0 + dx / k), Math.max(58, ph0 + dy / k),
+      pw0, ph0, pow0, poh0, k, 275, 58);
+    z.style.width = w + 'px';
+    list.style.height = h + 'px';
   };
-  pmv.start = () => { pw0 = z.offsetWidth; ph0 = list.offsetHeight; };
+  pmv.start = () => { pw0 = z.offsetWidth; ph0 = list.offsetHeight; pow0 = winEl('pl').offsetWidth; poh0 = winEl('pl').offsetHeight; };
   dragResize(grip, pmv, () => saveSize('pl', z.offsetWidth, list.offsetHeight));
   // the player: the same grip in its corner scales Soranix (like Size in the menu, but any size):
   // every window grows with it and keeps its place next to the player, so docked windows stay
@@ -4071,32 +4162,36 @@ function setupResizing() {
     LS.set('zoom', z); zb = null;
     if (![1, 2, 3].some(k => Math.abs(z - crispZoom(k)) < 0.01)) LS.set('zoomCustom', z);   // (Size > Custom in the menu)
     keepVisible(); updateClutter(); reportPlayer();
-    showMsg(near ? 'SIZE: ' + ({ 1: 'NORMAL', 2: 'MEDIUM', 3: 'LARGE', 4: '4X', 5: '5X' })[Math.round(near * (window.devicePixelRatio || 1))] : 'SIZE: CUSTOM ' + zoomPct(z) + '%', 1200);
+    showMsg(near ? 'SIZE: ' + ({ 1: 'NORMAL', 2: 'MEDIUM', 3: 'LARGE', 4: '4X', 5: '5X' })[Math.round(near * (window.devicePixelRatio || 1) / pxUnit())] : 'SIZE: CUSTOM ' + zoomPct(z) + '%', 1200);
   });
-  // queue: same classic grip
-  {
-    const qz = $('#w-qu .zoom'), ql = $('#qu-list');
+  // queue and Up Next: same classic grip
+  for (const [win, sel] of [['qu', '#qu-list'], ['eq', '#upn-list']]) {
+    const qz = $(`#w-${win} .zoom`), ql = $(sel);
     const qg = document.createElement('div'); qg.className = 'plgrip'; qg.title = 'Drag to resize'; qz.appendChild(qg);
-    let qw0, qh0;
+    let qw0, qh0, qow0, qoh0;
     const qmv = (dx, dy) => {
       const k = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1;
-      qz.style.width = Math.max(275, Math.round(qw0 + dx / k)) + 'px';
-      ql.style.height = Math.max(33, Math.round(qh0 + dy / k)) + 'px';
+      const [w, h] = snapGrip(winEl(win), Math.max(275, qw0 + dx / k), Math.max(33, qh0 + dy / k),
+        qw0, qh0, qow0, qoh0, k, 275, 33);
+      qz.style.width = w + 'px';
+      ql.style.height = h + 'px';
     };
-    qmv.start = () => { qw0 = qz.offsetWidth; qh0 = ql.offsetHeight; };
-    dragResize(qg, qmv, () => saveSize('qu', qz.offsetWidth, ql.offsetHeight));
+    qmv.start = () => { qw0 = qz.offsetWidth; qh0 = ql.offsetHeight; qow0 = winEl(win).offsetWidth; qoh0 = winEl(win).offsetHeight; };
+    dragResize(qg, qmv, () => saveSize(win, qz.offsetWidth, ql.offsetHeight));
   }
   // Visualizer: same grip, any size
   {
     const vz = $('#w-vz .zoom'), vc = $('#vz-cv');
     const vg = document.createElement('div'); vg.className = 'plgrip'; vg.title = 'Drag to resize'; vz.appendChild(vg);
-    let vw0, vh0;
+    let vw0, vh0, vow0, voh0;
     const vmv = (dx, dy) => {
       const k = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1;
-      vz.style.width = Math.max(200, Math.round(vw0 + dx / k)) + 'px';
-      vc.style.height = Math.max(40, Math.round(vh0 + dy / k)) + 'px';
+      const [w, h] = snapGrip(winEl('vz'), Math.max(200, vw0 + dx / k), Math.max(40, vh0 + dy / k),
+        vw0, vh0, vow0, voh0, k, 200, 40);
+      vz.style.width = w + 'px';
+      vc.style.height = h + 'px';
     };
-    vmv.start = () => { vw0 = vz.offsetWidth; vh0 = vc.offsetHeight; };
+    vmv.start = () => { vw0 = vz.offsetWidth; vh0 = vc.offsetHeight; vow0 = winEl('vz').offsetWidth; voh0 = winEl('vz').offsetHeight; };
     dragResize(vg, vmv, () => saveSize('vz', vz.offsetWidth, vc.offsetHeight));
   }
   // library sidebar divider
@@ -4112,6 +4207,7 @@ function resetWindows() {
   for (const k of Object.keys(RESIZABLE)) { winEl(k).style.width = ''; winEl(k).style.height = ''; }
   $('#w-pl .zoom').style.width = ''; $('#pllist').style.height = '';
   $('#w-qu .zoom').style.width = ''; $('#qu-list').style.height = '';
+  $('#w-eq .zoom').style.width = ''; $('#upn-list').style.height = '';
   layoutDefault();
   if (isShown('lyr')) placeLyrics();
   if (isShown('art')) placeArtistWin();
@@ -4280,7 +4376,7 @@ async function showAbout(tab = 'about') {
   const d = (isShown('main') && displayOf(winEl('main'))) || primaryDisplay();
   Object.assign(back.style, { inset: 'auto', left: d.x + 'px', top: d.y + 'px', width: d.w + 'px', height: d.h + 'px' });
   const vers = typeof VERSIONS !== 'undefined' ? VERSIONS : [];
-  const day = s => new Date(s + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const day = s => new Date(s + 'T12:00:00').toLocaleDateString(window.I18n?.language || navigator.language || 'en', { month: 'short', day: 'numeric', year: 'numeric' });
   const textBox = t => t.split('\n').map(l => /^[A-Z][A-Z ]+$/.test(l) ? `<h4>${esc(l)}</h4>` : l ? `<p>${esc(l)}</p>` : '').join('');
   back.innerHTML =
     `<div class="win dlg wide active about-dlg" role="dialog" aria-label="About Soranix">` +
@@ -4398,10 +4494,9 @@ function audioLive() {
 function drawRealVis(c, W, H) {
   if (S.visMode === 2) return;
   if (S.visMode === 1) {
-    c.fillStyle = '#00e000';
     for (let x = 0; x < W; x++) {
-      const v = (AUD.time[Math.floor(x / W * AUD.time.length)] - 128) / 128;
-      c.fillRect(x, Math.round(H / 2 + v * (H / 2 - 1)), 1, 1);
+      const v = (AUD.time[Math.floor(x / W * AUD.time.length)] - 128) / 128, y = Math.round(H / 2 + v * (H / 2 - 1));
+      c.fillStyle = visOscColor(y, H); c.fillRect(x, y, 1, 1);
     }
     return;
   }
@@ -4415,8 +4510,8 @@ function drawRealVis(c, W, H) {
     vis.bars[i] = target > vis.bars[i] ? target : Math.max(0, vis.bars[i] - 0.06);
     vis.peaks[i] = vis.bars[i] > vis.peaks[i] ? vis.bars[i] : Math.max(0, vis.peaks[i] - 0.012);
     const bh = Math.round(vis.bars[i] * H), x = i * 4;
-    for (let y = 0; y < bh; y++) { const f = y / H; c.fillStyle = f > 0.8 ? '#e02000' : f > 0.55 ? '#e0c000' : '#00c000'; c.fillRect(x, H - 1 - y, 3, 1); }
-    if (vis.peaks[i] > 0.02) { c.fillStyle = '#a8a8c8'; c.fillRect(x, H - 1 - Math.round(vis.peaks[i] * (H - 1)), 3, 1); }
+    for (let y = 0; y < bh; y++) { c.fillStyle = visBarColor(y, H); c.fillRect(x, H - 1 - y, 3, 1); }
+    if (vis.peaks[i] > 0.02) { c.fillStyle = visPeakColor(); c.fillRect(x, H - 1 - Math.round(vis.peaks[i] * (H - 1)), 3, 1); }
   }
 }
 if (window.desktop) setTimeout(() => startAudioCapture(), 1500);
@@ -5252,17 +5347,17 @@ function renderUpNext() {
   if (!S.me && !YT.on) { upnStopAnim(); box.innerHTML = (LS.get('token') || LS.get('spFree', false)) ? '' : '<div class="upn-empty">Connect Spotify to see what plays next.</div>'; setPx($('#upn-count'), ''); return; }
   if (!UPN.items.length && (UPN.loading || RADIO.busy)) {
     box.innerHTML = '<div class="upn-empty upn-loading">Loading.</div>';
-    setPx($('#upn-count'), 'LOADING');
+    setPx($('#upn-count'), tr('LOADING'));
     upnStartAnim();
     return;
   }
   upnStopAnim();
-  if (!UPN.items.length) { box.innerHTML = '<div class="upn-empty">Nothing coming up yet.<br>Play something, or right-click a song &gt; Add to queue.</div>'; setPx($('#upn-count'), '0 NEXT'); return; }
+  if (!UPN.items.length) { box.innerHTML = '<div class="upn-empty">Nothing coming up yet.<br>Play something, or right-click a song &gt; Add to queue.</div>'; setPx($('#upn-count'), tr('0 NEXT')); return; }
   box.innerHTML = UPN.items.map((t, i) =>
     `<div class="upn-row" draggable="true" data-i="${i}" title="${esc(t.artist)} - ${esc(t.name)}">` +
     (t.img ? `<img src="${esc(t.img)}" alt="" loading="lazy">` : '<span class="upn-noimg">\u266A</span>') +
     `<span class="t">${i + 1}. ${esc(t.artist)} - ${esc(t.name)}</span><span class="d">${fmt(t.dur)}</span></div>`).join('');
-  setPx($('#upn-count'), `${UPN.items.length} NEXT`);
+  setPx($('#upn-count'), tr(`${UPN.items.length} NEXT`));
 }
 /* Jump to a queued song: if it's in the Soranix playlist, play it from there (keeps the
    order); otherwise skip forward to it. */
@@ -5331,7 +5426,7 @@ function renderQueue() {
     `<div class="upn-row" draggable="true" data-i="${i}" title="${esc(t.artist)} - ${esc(t.name)}">` +
     (t.img ? `<img src="${esc(t.img)}" alt="" loading="lazy">` : '<span class="upn-noimg">\u266A</span>') +
     `<span class="t">${i + 1}. ${esc(t.artist)} - ${esc(t.name)}</span><span class="d">${fmt(t.dur)}</span></div>`).join('');
-  setPx($('#qu-count'), `${QU.items.length} QUEUED ${fmt(total)}`);
+  setPx($('#qu-count'), `${tr(`${QU.items.length} QUEUED`)} ${fmt(total)}`);
 }
 /* Jump to a queued song: skip forward through Spotify's queue until it plays. */
 async function jumpQueue(i) {
@@ -5676,7 +5771,7 @@ const vzRandom = () => { let k; do k = Math.floor(Math.random() * VZ_STYLES.leng
 function vzSet(k) {
   VZ.style = (k + VZ_STYLES.length) % VZ_STYLES.length; LS.set('vzStyle', VZ.style);
   VZ.bars = []; VZ.peaks = []; VZ.key = ''; VZ.fx = {};
-  setPx($('#vz-name'), VZ_STYLES[VZ.style][1].toUpperCase());
+  setPx($('#vz-name'), tr(VZ_STYLES[VZ.style][1].toUpperCase()));
 }
 function toggleVizWin(on = !isShown('vz')) {
   showWin('vz', on);
@@ -5685,7 +5780,7 @@ function toggleVizWin(on = !isShown('vz')) {
   if (!wasMoved('vz')) placeFree(w); else fitOnScreen(w);
 }
 function setupVisualizer() {
-  setPx($('#vz-name'), VZ_STYLES[VZ.style][1].toUpperCase());
+  setPx($('#vz-name'), tr(VZ_STYLES[VZ.style][1].toUpperCase()));
   $('#vz-prev').onclick = () => vzSet(VZ.style - 1);
   $('#vz-next').onclick = () => vzSet(VZ.style + 1);
   $('#vz-rand').onclick = () => vzSet(vzRandom());
@@ -5814,7 +5909,8 @@ function setupEq() {
     const s = document.createElement('div'); s.className = 'vs' + (i < 0 ? ' pre' : ''); s.dataset.i = i; s.style.left = x + 'px';
     s.innerHTML = '<div class="vthumb"></div>'; body.appendChild(s);
     const l = document.createElement('span'); l.className = 'eqlbl' + (i < 0 ? ' pre' : ''); l.style.left = x + 'px'; body.appendChild(l);
-    setPx(l, i < 0 ? 'PREAMP' : EQ_LBL[i]);
+    if (i < 0) l.dataset.px = 'PREAMP';
+    setPx(l, i < 0 ? tr('PREAMP') : EQ_LBL[i]);
     const set = v => { v = Math.max(-12, Math.min(12, Math.round(v * 10) / 10)); if (i < 0) EQS.pre = v; else EQS.bands[i] = v; eqChanged(); };
     s.addEventListener('pointerdown', e => {
       e.preventDefault(); s.setPointerCapture(e.pointerId);
@@ -6302,7 +6398,7 @@ async function showSongInfo() {
   }
   const al = d?.album || {};
   const date = al.release_date || '';
-  const nice = date.length === 10 ? new Date(date + 'T00:00:00').toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : date;
+  const nice = date.length === 10 ? new Date(date + 'T00:00:00').toLocaleDateString(window.I18n?.language || navigator.language || 'en', { year: 'numeric', month: 'long', day: 'numeric' }) : date;
   const kind = { album: 'Album', single: 'Single', compilation: 'Compilation' }[al.album_type] || '';
   const lines = [
     t.name,
@@ -6986,7 +7082,7 @@ window.desktop?.updateManaged?.().then(v => { UPD_MANAGED = !!v; }).catch(() => 
 const UPDL = { on: false, version: '', pct: 0, t0: 0 };
 function updateBanner(now) {
   if (!UPDL.on || Math.floor((now - UPDL.t0) / 5000) % 2) return null;
-  return `DOWNLOADING UPDATE${UPDL.version ? ' ' + UPDL.version : ''}: ${UPDL.pct}%`;
+  return tr(`DOWNLOADING UPDATE${UPDL.version ? ' ' + UPDL.version : ''}: ${UPDL.pct}%`);
 }
 window.desktop?.appVersion?.().then(v => { APP_VERSION = v || ''; setTimeout(whatsNewAfterUpdate, 2500); });
 // an update downloading while the player restarted (a switch to YouTube Music / SoundCloud and back):
@@ -7280,4 +7376,5 @@ function openSettingsMenu() {
 }
 
 /* start after every section above is defined (keep this the last line) */
-boot();
+if (window.I18n?.ready) window.I18n.ready.then(boot);
+else boot();

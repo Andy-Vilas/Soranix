@@ -2,12 +2,12 @@
 // for Capacitor to pack into the Android app. Run before every Android build.
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(__dirname, 'www');
-const FILES = ['ytm-bridge.js', 'soundcloud-main.js', 'navidrome-main.js', 'plex-main.js', 'eq-frame.js', 'pandora-core.js', 'index.html', 'app.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'pandora.js',
+const FILES = ['ytm-bridge.js', 'soundcloud-main.js', 'navidrome-main.js', 'plex-main.js', 'eq-frame.js', 'pandora-core.js', 'index.html', 'i18n.js', 'app.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'radio.js', 'pandora.js',
   'import-dl.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json'];
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 for (const f of FILES) fs.copyFileSync(path.join(ROOT, f), path.join(OUT, f));
-for (const dir of ['icons', 'vendor']) fs.cpSync(path.join(ROOT, dir), path.join(OUT, dir), { recursive: true });
+for (const dir of ['icons', 'vendor', 'locales']) fs.cpSync(path.join(ROOT, dir), path.join(OUT, dir), { recursive: true });
 // the skins that come with Soranix, and their list (android-skins.js reads it)
 fs.mkdirSync(path.join(OUT, 'skins'));
 const skins = fs.readdirSync(path.join(ROOT, 'skins')).filter(f => /\.wsz$/i.test(f)).sort((a, b) => a.localeCompare(b));
