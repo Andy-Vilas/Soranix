@@ -547,7 +547,7 @@ const ytRow = s => s && ({
   // (SoundCloud Go+ songs, which SoundCloud only plays for Go+ members, are marked)
   type: 'track', uri: W().pre + s.videoId, id: s.videoId, name: s.title + (s.type === 'SNIP' ? ' (Go+)' : ''), url: s.url || '',
   artist: s.artists.join(', '), artists: s.artists.map(n => ({ id: '', name: n })),
-  album: s.album || '', dur: s.dur, img: s.img, imgLarge: s.imgLarge, ctx: null,
+  album: s.album || '', albumId: s.albumId || '', dur: s.dur, img: s.img, imgLarge: s.imgLarge, ctx: null,
   mvt: s.type || '',   // ATV = audio track; OMV / UGC = a video
 });
 /* Which upload to play for a row: always the audio track (a video's audio track is looked up

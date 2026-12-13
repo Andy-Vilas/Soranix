@@ -17,6 +17,9 @@ if (!window.__sx) window.__sx = (() => {
     return out;
   };
   const pageType = run => run?.navigationEndpoint?.browseEndpoint?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType || '';
+  // a song's album link: its name and its id (for Go to album)
+  const albumRun = runs => (runs || []).find(x => /ALBUM/.test(pageType(x)));
+  const albumIdOf = runs => albumRun(runs)?.navigationEndpoint?.browseEndpoint?.browseId || '';
 
   // A browse page and the pages after it: YouTube Music sends Liked music, a playlist (100 songs a
   // page) and your playlist list (about 25 a page) in pieces, each with the token for the next one
@@ -64,7 +67,7 @@ if (!window.__sx) window.__sx = (() => {
     const cols = (r.flexColumns || []).map(c => c.musicResponsiveListItemFlexColumnRenderer?.text);
     const runs = cols.slice(1).flatMap(c => c?.runs || []);
     let artists = runs.filter(x => /ARTIST|USER_CHANNEL/.test(pageType(x))).map(x => x.text);
-    const album = runs.find(x => /ALBUM/.test(pageType(x)))?.text || '';
+    const album = albumRun(runs)?.text || '', albumId = albumIdOf(runs);
     const durText = txt(r.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text) || runs.map(x => x.text).find(t => /^\d+:\d\d(:\d\d)?$/.test(t.trim())) || '';
     if (!artists.length) {
       // search results: "Song • Artist • Album • 3:21" (an episode: "Episode • Apr 13, 2025 • Show");
@@ -75,7 +78,7 @@ if (!window.__sx) window.__sx = (() => {
       if (a) artists = [a];
     }
     const thumbs = r.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails || [];
-    return { videoId: id, type, title: txt(cols[0]), artists, album, dur: toMs(durText), img: thumbs[0]?.url || '', imgLarge: big(thumbs.at(-1)?.url) };
+    return { videoId: id, type, title: txt(cols[0]), artists, album, albumId, dur: toMs(durText), img: thumbs[0]?.url || '', imgLarge: big(thumbs.at(-1)?.url) };
   }
   const songs = j => walk(j, 'musicResponsiveListItemRenderer').map(song).filter(Boolean);
   // a cover in a shelf or grid (YouTube Music home and its "More" pages)
@@ -234,7 +237,8 @@ if (!window.__sx) window.__sx = (() => {
             const p = info.get(s.videoId); if (!p) continue;
             const by = p.longBylineText?.runs || [];
             s.dur = s.dur || toMs(txt(p.lengthText));
-            s.album = s.album || by.find(x => /ALBUM/.test(pageType(x)))?.text || '';
+            s.album = s.album || albumRun(by)?.text || '';
+            s.albumId = s.albumId || albumIdOf(by);
             const who = by.filter(x => /ARTIST|USER_CHANNEL|PODCAST/.test(pageType(x))).map(x => x.text);
             if (who.length) s.artists = who;
           }
@@ -311,7 +315,7 @@ if (!window.__sx) window.__sx = (() => {
       const by = p.longBylineText?.runs || [], thumbs = p.thumbnail?.thumbnails || [];
       const who = by.filter(x => /ARTIST|USER_CHANNEL|PODCAST/.test(pageType(x))).map(x => x.text);
       return { videoId: p.videoId || String(id), type: p.navigationEndpoint?.watchEndpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType || '',
-        title: txt(p.title), artists: who.length ? who : [txt(p.shortBylineText)].filter(Boolean), album: by.find(x => /ALBUM/.test(pageType(x)))?.text || '',
+        title: txt(p.title), artists: who.length ? who : [txt(p.shortBylineText)].filter(Boolean), album: albumRun(by)?.text || '', albumId: albumIdOf(by),
         dur: toMs(txt(p.lengthText)), img: thumbs[0]?.url || '', imgLarge: big(thumbs.at(-1)?.url) };
     },
     async playlists() {

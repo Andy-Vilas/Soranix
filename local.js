@@ -280,6 +280,25 @@ function lfArtistRows() {
   return [...map.values()].sort((a, b) => a.name.localeCompare(b.name)).map(g => ({ ...g, sub: `${g.tracks.length} songs` }));
 }
 
+// one album's songs, in track order
+function lfAlbumView(c) {
+  return {
+    node: 'lf:album:' + c.id, kind: 'track', title: c.name, sub: c.sub,
+    rows: c.tracks.slice().sort((a, b) => (a.track || 9999) - (b.track || 9999) || a.title.localeCompare(b.title)),
+  };
+}
+// right-click a local song > Go to album: the album it is on, from My music's Albums
+function lfFindAlbum(t) {
+  const key = (t?.album || 'Unknown Album').toLowerCase();
+  return lfAlbumCards().find(c => c.id === key) || null;
+}
+function lfGoAlbum(t) {
+  const c = lfFindAlbum(t); if (!c) return;
+  showWin('lib', true);
+  LF_STATE.node = 'lf:albums';
+  setView(lfAlbumView(c));
+}
+
 function lfOpenNode(id, push = true) {
   if (id === 'lf:add-folder') return lfAddFolder();
   if (id === 'lf:open-files') return lfOpenFiles();
@@ -300,10 +319,7 @@ function lfOpenNode(id, push = true) {
     return setView({
       node: id, kind: 'cards', title: 'Albums', sub: `${cards.length} albums`,
       rows: cards, empty: 'No local albums yet.',
-      onCard: c => setView({
-        node: 'lf:album:' + c.id, kind: 'track', title: c.name, sub: c.sub,
-        rows: c.tracks.slice().sort((a, b) => (a.track || 9999) - (b.track || 9999) || a.title.localeCompare(b.title)),
-      }),
+      onCard: c => setView(lfAlbumView(c)),
     }, push);
   }
   if (id === 'lf:artists') {
