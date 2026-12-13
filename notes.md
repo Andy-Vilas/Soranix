@@ -1,28 +1,32 @@
-## What's new in 1.0.346
+## What's new in 1.0.347
 
-**Plex**
-- A 6th music service, in orange and black: play the music on your own Plex Media Server. Sign in on Plex's own page, then search, Discover, albums, artists, liked and top rated songs, your playlists and downloads (thanks to **zubir2k**).
+**Join the Soranix Discord:** https://discord.gg/NGJ5wzVEd5
 
-**Your music services**
-- At the first start after installing or updating, pick which services you want. Only those show in **Choose your music** and in the logo's switch. Change it any time with **Edit services**, or in Settings > Music service > Services to show.
-- **Local player** is now a full button in **Choose your music**, next to the others.
+**Pandora (USA only, new: please test)**
+- A new music service: sign in with your Pandora account and play your stations. Make a station from a song or artist, delete one, give thumbs up or down, or tell it you're tired of a song. It hasn't been tested much with real accounts yet, so tell us how it goes (thanks to **jasonkemm**).
 
-**Search**
-- **Spotify:** 25 results at a time instead of 10. **More** adds the next 25.
-- **YouTube Music:** the **All** tab shows about twice as many songs.
+**Radio**
+- Another new service: thousands of live internet radio stations from Radio Browser. Search by name, country or genre, and keep your favorite stations (thanks to **zubir2k**).
+
+**Soranix in your language**
+- Soranix can now be translated, and **Swedish** is the first language. Change it in **Settings > Language** (thanks to **yeager**).
+
+**Portable mode (Windows)**
+- Copy the Soranix folder to a USB drive, for example, and put an empty file called `portable.txt` next to `Soranix.exe`. Your settings, sign-ins and downloads then stay in a `data` folder beside it (thanks to **zubir2k**).
 
 **New**
-- **Settings > Startup sound:** play a sound file of your own when Soranix starts (thanks to **jasonkemm**).
-- **Misc menu > Sort by file name** in the playlist (thanks to **guiserrao85**).
+- **Go to album** (right-click a song) now also works with YouTube Music, your local files, Navidrome and Plex (thanks to **ChrisNourse**).
+- **Local player:** sort your library (thanks to **guiserrao85**).
+- Windows snap to each other while you resize them too (thanks to **guiserrao85**).
+- The **Up Next** window can be resized (thanks to **ChrisNourse**).
 
-**Changed**
-- **Spotify Free:** Discord activity isn't available in this mode, so its button is greyed out. Spotify Premium and the other services still have it.
-- The Spotify Premium setup steps now say to add your account under **User Management**, so Spotify doesn't refuse it with a 403 error (thanks to **jasonkemm**).
+**Better**
+- **Less memory** with Spotify and the Local player: about 30 MB less when Soranix starts.
+- **Skins:** the player's analyser uses the skin's own colors, and the title always shows (thanks to **brandonpierce**).
+- **Mac:** sizes are right on Retina screens (thanks to **ktxed**), and two displays work better (thanks to **brandonpierce**).
 
 **Fixes**
-- Windows stay where you drop them, also half off the screen or between two monitors.
-- YouTube Music: all of your Liked music, long playlists and the full list of playlists load, not just the first part.
-- Spotify Free: playlists inside folders now show in your library.
-- Skins: button text stays readable with every built-in skin.
-- Downloads: downloading part of a list later no longer cuts its .m3u8 playlist down to that part (thanks to **brandonpierce**).
-- Closing Soranix with the tray icon turned off no longer gives an error (thanks to **guiserrao85**).
+- **YouTube Music:** your list plays on when YouTube's autoplay tries to take over (thanks to **ChrisNourse**).
+- **YouTube Music:** playlists show only their own songs, not the suggestions under them.
+- **Local player:** more FLAC files show their title, artist and length. Press ⟳ in My music once to read them again (thanks to **brandonpierce**).
+- **Mac and Linux:** the hidden player windows tell websites your computer's real system (thanks to **jasonkemm**).

@@ -138,8 +138,14 @@
     for (const el of EQ.media) if (el.setSinkId && !EQ.wired.has(el) && el.sinkId !== id) await el.setSinkId(id).catch(e => console.warn('[sink]', e.message));
     if (EQ.ctx?.setSinkId && EQ.ctx.sinkId !== id) await EQ.ctx.setSinkId(id).catch(e => console.warn('[sink]', e.message));
   }
-  EQ.setSink = name => { EQ.sink = String(name || ''); applySink(); return true; };
-  try { navigator.mediaDevices.addEventListener('devicechange', () => { if (EQ.sink) applySink(); }); } catch {}
+  // (only while an output is picked: listening makes Chromium watch the cameras too, in a process
+  //  of its own that takes about 30 MB)
+  const onDevices = () => { if (EQ.sink) applySink(); };
+  EQ.setSink = name => {
+    EQ.sink = String(name || '');
+    try { navigator.mediaDevices[EQ.sink ? 'addEventListener' : 'removeEventListener']('devicechange', onDevices); } catch {}
+    applySink(); return true;
+  };
   // Android app: the visualizers and MilkDrop listen here (what plays, after the equalizer),
   // since Android lets no app capture its own window's sound. Wires every player from now on.
   EQ.listen = () => {
