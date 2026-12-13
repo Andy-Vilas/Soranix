@@ -4,7 +4,8 @@
    audio element (like Navidrome), so the equalizer, visualizer and MilkDrop hear them;
    pandora-main.js asks Pandora for everything else. Pandora only works from the USA.
    Loaded after ytm.js. */
-const pdApi = (fn, ...args) => window.desktop.pdapi(fn, args);
+// (errors arrive as "Error invoking remote method 'pdapi': Error: ...": only the message itself is kept)
+const pdApi = (fn, ...args) => window.desktop.pdapi(fn, args).catch(e => { throw new Error(String(e?.message || e).replace(/^Error invoking remote method '\w+': (Error: )?/, '')); });
 const PD = { busy: false, _of: null };
 // (app.js, with LS, loads after this file: read when first needed)
 Object.defineProperty(PD, 'stationOf', { get: () => (PD._of ||= LS.get('pdStationOf', {})) });
@@ -32,14 +33,16 @@ const PD_LOCAL = {
     let s = await pdApi('stream', String(id));
     if (s.expired) {
       // Pandora's song links run out after a few hours (and with every restart): the station's
-      // next songs take this one's place, from here on
+      // next songs take this one's place, and its other old songs' right after it
       const station = s.station || PD.stationOf[id];
       if (!station) throw new Error('This Pandora song ran out: play its station again');
       showMsg('PANDORA: GETTING FRESH SONGS FROM THE STATION...', 2500);
       const rows = await pdFresh(station);
       if (!rows.length) throw new Error('the station gave no songs');
       const i = S.now.findIndex(t => t.id === String(id));
-      if (i >= 0) { S.now.splice(i, S.now.length - i, ...rows); S.plCur = i; saveNow(); renderPL(false); }
+      // (only this station's songs: in a mixed playlist, your other songs after them stay)
+      let n = i; while (S.now[n] && svcOfRow(S.now[n]) === 'pd' && PD.stationOf[S.now[n].id] === station) n++;
+      if (i >= 0) { S.now.splice(i, n - i, ...rows); S.plCur = i; saveNow(); renderPL(false); }
       s = await pdApi('stream', rows[0].id);
       if (s.expired) throw new Error('Pandora gave no playable song');
       id = rows[0].id;
