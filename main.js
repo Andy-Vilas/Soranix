@@ -19,6 +19,39 @@ const ORIGIN = `http://127.0.0.1:${PORT}`;
 const IS_WIN = process.platform === 'win32';
 const IS_MAC = process.platform === 'darwin';
 const IS_LINUX = process.platform === 'linux';
+// what starts Soranix again (an AppImage runs from a temporary folder that's gone once it closes)
+const APP_EXE = process.env.APPIMAGE || process.execPath;
+// Portable mode: with a file "portable.txt" next to Soranix (or SORANIX_PORTABLE=1), logins, settings,
+// cache, logs and temporary files are kept in a "data" folder there, not in this computer's own folders.
+// (a folder called "data" alone isn't enough: it could be anybody's. Before everything that reads a path)
+const IS_PORTABLE = (() => {
+  const exeDir = IS_MAC && /\/Contents\/MacOS\/[^/]+$/.test(APP_EXE)
+    ? path.resolve(path.dirname(APP_EXE), '../../..')
+    : path.dirname(APP_EXE);
+  if (process.env.SORANIX_PORTABLE !== '1' && !fs.existsSync(path.join(exeDir, 'portable.txt'))) return false;
+  try {
+    const dataDir = path.join(exeDir, 'data'), tmpDir = path.join(dataDir, 'soranix-tmp');
+    fs.mkdirSync(tmpDir, { recursive: true, mode: 0o700 });
+    fs.accessSync(dataDir, fs.constants.W_OK);
+    app.setPath('userData', dataDir);
+    app.setPath('sessionData', dataDir);
+    app.setPath('temp', tmpDir);
+    app.setPath('logs', path.join(dataDir, 'logs'));
+    app.setPath('crashDumps', path.join(dataDir, 'crashDumps'));
+    process.env.SORANIX_PORTABLE = '1';   // (downloads.js looks at it)
+    return true;
+  } catch (e) {   // (a folder Soranix may not write to: the usual places)
+    console.warn('[portable] not possible here:', e.message);
+    delete process.env.SORANIX_PORTABLE;
+    return false;
+  }
+})();
+// its temporary files (a download's cookies can be among them) don't stay behind
+const clearPortableTmp = () => {
+  if (!IS_PORTABLE) return;
+  const dir = path.join(app.getPath('userData'), 'soranix-tmp');
+  try { for (const f of fs.readdirSync(dir)) fs.rmSync(path.join(dir, f), { recursive: true, force: true }); } catch {}
+};
 const LANGUAGE_FILE = path.join(app.getPath('userData'), 'language.json');
 const normalizeLanguageCode = code => String(code || 'en').trim().replace(/_/g, '-').toLowerCase();
 const LANGUAGES = (() => { try { return Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(ROOT, 'locales', 'languages.json'), 'utf8'))).map(([code, name]) => [normalizeLanguageCode(code), name])); } catch { return { en: 'English' }; } })();
@@ -34,8 +67,6 @@ let APP_TRANSLATIONS = (() => { try { return APP_LANGUAGE === 'en' ? {} : JSON.p
 const nativeText = source => APP_LANGUAGE === 'en' ? source : (APP_TRANSLATIONS[source] || source);
 let refreshNativeMenus = () => {};
 let refreshTrayMenu = () => {};
-// what starts Soranix again (an AppImage runs from a temporary folder that's gone once it closes)
-const APP_EXE = process.env.APPIMAGE || process.execPath;
 const ICON = path.join(ROOT, 'icons', IS_WIN ? 'soranix.ico' : 'icon-512.png');
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -216,7 +247,9 @@ const PORTED = IS_WIN ? null : require('./mac-linux.js');
 let win = null;   // the see-through layer that draws every Soranix window
 let host = null;  // small player-sized window: the one the taskbar and Alt-Tab show
 if (IS_WIN) app.setAppUserModelId('Soranix');
-if (!app.requestSingleInstanceLock()) app.quit();
+const FIRST_COPY = app.requestSingleInstanceLock();
+if (!FIRST_COPY) app.quit();
+else clearPortableTmp();   // (only the first copy: another one still uses them)
 // (started again while this copy is closing: its windows may be gone already, so they're checked first)
 // a music link Soranix was started with (spotify: links, when Settings > Links sends them here)
 const linkArg = argv => (argv || []).find(a => /^spotify:/i.test(a) || /^https?:\/\/(open\.spotify\.com|music\.youtube\.com|(www\.)?soundcloud\.com)\//i.test(a)) || '';
@@ -279,7 +312,10 @@ function minimizePlayer() {
 }
 // Soranix's close (its X, Alt+F4): to the tray when Close to tray is on (keeps playing), else quit
 let appQuitting = false;
-app.on('before-quit', () => { appQuitting = true; });
+app.on('before-quit', () => {
+  appQuitting = true;
+  if (FIRST_COPY) clearPortableTmp();
+});
 function closePlayer() { if (TRAY.tray && tray) hideToTray(); else quitApp(); }
 // Quit; if something still holds Soranix open a few seconds later, end it anyway, so it never
 // stays in Task Manager (or keeps playing) after being closed.
@@ -930,8 +966,8 @@ app.whenReady().then(async () => {
   // Open when Windows starts: Windows' own list of apps to start at sign-in (Task Manager >
   // Startup apps shows it too); started that way Soranix waits in the tray if that's on
   // (Linux: a file in ~/.config/autostart, mac-linux.js)
-  const setLogin = on => (IS_LINUX ? PORTED.setLogin(on) : app.setLoginItemSettings({ openAtLogin: on, path: process.execPath, args: loginArgs() }));
-  const loginOn = () => (IS_LINUX ? PORTED.loginOn() : !!app.getLoginItemSettings({ path: process.execPath, args: loginArgs() }).openAtLogin);
+  const setLogin = on => (IS_PORTABLE ? undefined : IS_LINUX ? PORTED.setLogin(on) : app.setLoginItemSettings({ openAtLogin: on, path: process.execPath, args: loginArgs() }));
+  const loginOn = () => (IS_PORTABLE ? false : IS_LINUX ? PORTED.loginOn() : !!app.getLoginItemSettings({ path: process.execPath, args: loginArgs() }).openAtLogin);
   const loginArgs = () => (app.isPackaged ? ['--tray'] : [ROOT, '--tray']);
   ipcMain.handle('set-language', (_e, requested) => {
     APP_LANGUAGE = resolveLanguageCode(requested);
@@ -2195,7 +2231,7 @@ app.whenReady().then(async () => {
       const j = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'downloads.json'), 'utf8'));
       if (j?.folder) return lfNorm(j.folder);
     } catch {}
-    return path.join(app.getPath('music'), 'Soranix Downloads');
+    return IS_PORTABLE ? path.join(app.getPath('userData'), 'Downloads') : path.join(app.getPath('music'), 'Soranix Downloads');
   };
   const lfWalkDir = (dir, out) => {
     let entries;
@@ -2567,6 +2603,7 @@ app.whenReady().then(async () => {
   const spCmdNow = async () => { const o = await reg(['query', SP_CMD, '/ve']); return o ? (o.match(/REG_(?:EXPAND_)?SZ\s+(.*)/) || [])[1]?.trim() || '' : ''; };
   const spMine = () => `"${process.execPath}"${app.isPackaged ? '' : ` "${ROOT}"`} "%1"`;
   ipcMain.handle('spotify-links', async (_e, on) => {
+    if (IS_PORTABLE) return { on: false };
     if (PORTED) return PORTED.spotifyLinks(!!on);
     const now = await spCmdNow(), mine = spMine();
     if (on) {
@@ -2793,6 +2830,10 @@ app.whenReady().then(async () => {
   }
   async function installUpdate() {
     const u = UPD.latest; if (!u || UPD.busy) return;
+    if (IS_PORTABLE) {
+      openLink(`https://github.com/${REPO}/releases/latest`);
+      return say({ state: 'error', message: 'Portable mode does not run the MSI installer. The release page has been opened in your browser so you can update manually (your data/ folder is preserved).' });
+    }
     UPD.busy = true;
     try {
       const dir = path.join(app.getPath(PORTED ? 'userData' : 'temp'), 'Soranix-update');

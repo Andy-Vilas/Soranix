@@ -1,6 +1,7 @@
 // Builds release\Soranix\Soranix.exe: a stand-alone copy of the app with its own name
 // and icon, then VMP-signs it with castLabs so Spotify plays in it.
 // Run:  node build.js        (needs: npm install, and a castLabs EVS account for signing)
+//       --portable: keeps its data in a "data" folder next to it;  --skip-vmp: not signed
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -9,6 +10,8 @@ const ROOT = __dirname;
 const OUT = path.join(ROOT, 'release', 'Soranix');
 const DIST = path.join(ROOT, 'node_modules', 'electron', 'dist');
 const APP_FILES = ['main.js', 'preload.js', 'index.html', 'i18n.js', 'app.js', 'ytm.js', 'navidrome.js', 'navidrome-main.js', 'plex.js', 'plex-main.js', 'radio.js', 'radio-main.js', 'ytm-bridge.js', 'ytm-preload.js', 'eq-frame.js', 'spw-preload.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json', 'downloads.js', 'import-dl.js', 'spf.js', 'local.js', 'local-tags.js', 'chat.js'];
+const PORTABLE = process.argv.includes('--portable');    // a copy that keeps its data next to itself
+const SKIP_VMP = process.argv.includes('--skip-vmp');    // no castLabs account: Spotify Premium won't play
 const pkg = require('./package.json');
 
 const step = s => console.log('\n== ' + s);
@@ -63,10 +66,16 @@ step('Setting the icon and name on Soranix.exe');
   res.outputResource(exe);
   fs.writeFileSync(exePath, Buffer.from(exe.generate()));
 
+  if (PORTABLE) {
+    step('Making it portable');
+    fs.mkdirSync(path.join(OUT, 'data'), { recursive: true });
+    fs.writeFileSync(path.join(OUT, 'portable.txt'), 'Portable mode: Soranix keeps its logins and settings in the "data" folder here.\r\n');
+  }
+
   step('Signing for protected playback (castLabs EVS)');
   // must come last: any change to the exe after this breaks the signature
   // (SORANIX_UNSIGNED=1: set only by build-windows.yml when the EVS secrets are missing)
-  if (process.env.SORANIX_UNSIGNED === '1')
+  if (SKIP_VMP || process.env.SORANIX_UNSIGNED === '1')
     console.warn('::warning::VMP signing SKIPPED (no castLabs EVS account set): Spotify will not play in this Windows build');
   else
     execFileSync('python', ['-m', 'castlabs_evs.vmp', '-n', 'sign-pkg', OUT], { stdio: 'inherit' });

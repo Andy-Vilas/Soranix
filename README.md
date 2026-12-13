@@ -80,6 +80,10 @@ Download the `.msi` and run it.
   ```
 - On Wayland desktops Soranix runs through XWayland, because its see-through windows need X11.
 
+### Portable mode
+
+Put an empty file called `portable.txt` next to `Soranix.exe` (on a Mac next to `Soranix.app`, on Linux next to the AppImage). Soranix then keeps its logins, settings, downloads and temporary files in a `data` folder there, for a USB drive for example. It starts with fresh settings, and opening with Windows and Spotify links are left out. You still see when there's an update, but you replace the files yourself (keep `data` and `portable.txt`). Windows and macOS lock saved logins to one computer and account, so you sign in again on another one. From source: `node build.js --portable` (add `--skip-vmp` without a castLabs account; Spotify Premium doesn't play then).
+
 ### What differs on Mac and Linux
 
 Both have the Windows version's features. A few things work a little differently:
