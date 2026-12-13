@@ -286,7 +286,7 @@ function onState(s) {
   const changed = (S.track?.uri) !== (t?.uri);
   Object.assign(S, { track: t, paused: s.paused, pos: s.position, dur: s.duration, ts: performance.now(), shuffle: s.shuffle, repeat: s.repeat_mode });
   if (!s.paused) S.stopped = false;
-  if (changed && S.track && S.sleepEnd) { S.sleepEnd = false; S.player?.pause(); showMsg('SLEEP TIMER: GOOD NIGHT', 4000); }
+  if (changed && S.track && S.sleepEnd) { S.sleepEnd = false; YT.endOfOurs = 0; S.player?.pause(); showMsg('SLEEP TIMER: GOOD NIGHT', 4000); }
   if (changed) { S.marqX = 0; renderPL(); markLibCurrent(); lyricsForCurrent(); eqSongChanged(t); queuePlayed(t); upNextSoon(); setTimeout(() => reportPlayer(), 1500); notePlayContext(s, t); }
   if (RADIO.on) radioTick(changed, s.paused);
   osMedia(changed);

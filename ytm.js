@@ -734,7 +734,9 @@ function ytWatch() {
   // YouTube Music's own autoplay joins its next song onto the one playing (gapless), so the
   // "ended" state never comes and the page's length is the joined stream's, not the song's.
   // A song we didn't start, right after one of ours was at its end, counts as ours having ended.
-  const tookOver = !ours && YT.endOfOurs && Date.now() - YT.endOfOurs < 5000;
+  // (not while our next song is still loading: the one that ended is still there then; and the
+  // sleep timer's "End of this song" stops there)
+  const tookOver = !ours && sid && sid !== YT.endedId && YT.endOfOurs && Date.now() - YT.endOfOurs < 5000 && !S.sleepEnd;
   // (at its end by the list's length: the page's length can be the joined stream's)
   const len = (cur && cur.id === sid ? cur.dur : YT.queuedItem?.id === sid ? YT.queuedItem.dur : 0) || 0;
   const atEnd = (st.dur && st.dur - st.pos < 3000) || (len && len - st.pos < 3000);
