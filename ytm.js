@@ -17,6 +17,8 @@ const WEB = {
   nd: { name: 'Navidrome', up: 'NAVIDROME', pre: 'nd:', row: 'nd', cls: 'svc-nd', color: '#B07CFF', snap: true, logo: 'ndLogo1', logoColor: '#B07CFF', queue: 'myQueueND', liked: 'Starred songs', edit: true, likeOn: 'Star on Navidrome', likeOff: 'Unstar' },
   // Plex Media Server (plex.js), gold
   px: { name: 'Plex', up: 'PLEX', pre: 'px:', row: 'px', cls: 'svc-px', color: '#E5A00D', snap: true, logo: 'pxLogo4', logoColor: '#E5A00D', logoColor2: '#1A1A1A', queue: 'myQueuePX', liked: 'Top rated songs', edit: true, likeOn: 'Rate 5 stars on Plex', likeOff: 'Clear Plex rating' },
+  // Radio Browser (radio.js), mint-teal
+  rb: { name: 'Radio', up: 'RADIO', pre: 'rb:', row: 'rb', cls: 'svc-rb', color: '#2EE6A8', snap: true, logo: 'ndLogo1', logoColor: '#2EE6A8', queue: 'myQueueRB', liked: 'Favorite stations', edit: false, likeOn: 'Save to Favorite stations', likeOff: 'Remove from Favorite stations' },
 };
 // a service with an exact text colour: its hue, and how light / strong it is (the text green #3f3 becomes exactly it)
 const hexHsl = hex => {
@@ -31,6 +33,7 @@ WEB.ytm.volFrom = 360; WEB.ytm.volTo = 320;
 WEB.sc.volFrom = WEB.sc.hue; WEB.sc.volTo = 55;
 WEB.lf.volFrom = 195; WEB.lf.volTo = 165;
 WEB.nd.volFrom = WEB.nd.hue; WEB.nd.volTo = 300;   // (Navidrome: violet to magenta)
+WEB.rb.volFrom = WEB.rb.hue; WEB.rb.volTo = 195;   // (Radio: mint to cyan)
 WEB.px.volFrom = WEB.px.hue; WEB.px.volTo = 22;    // (Plex: gold to amber)
 const W = () => WEB[YT.svc];
 function ytVolHue(v) {
@@ -134,7 +137,7 @@ const SC_LOCAL = {
 const SC_WINDOW = new Set(['signin', 'verify', 'logout', 'show', 'hide', 'stop', 'warm']);
 const scRoute = (fn, args) => (fn in SC_LOCAL ? Promise.resolve().then(() => SC_LOCAL[fn](...args))
   : SC_WINDOW.has(fn) ? window.desktop.sc(fn, args) : window.desktop.scapi(fn, args));
-const webCall = (svc, fn, ...args) => (svc === 'sc' ? scRoute(fn, args) : svc === 'nd' ? ndRoute(fn, args) : svc === 'px' ? pxRoute(fn, args) : window.desktop.ytm(fn, args))
+const webCall = (svc, fn, ...args) => (svc === 'sc' ? scRoute(fn, args) : svc === 'nd' ? ndRoute(fn, args) : svc === 'px' ? pxRoute(fn, args) : svc === 'rb' ? rbRoute(fn, args) : window.desktop.ytm(fn, args))
   .catch(e => {
     const msg = String(e?.message || e).replace(/^Error invoking remote method '\w+': (Error: )?/, '');
     // SoundCloud wants its human check (or is blocking): Verify SoundCloud shows up in the library
@@ -143,9 +146,9 @@ const webCall = (svc, fn, ...args) => (svc === 'sc' ? scRoute(fn, args) : svc ==
   });
 const ytCall = (fn, ...args) => webCall(YT.svc, fn, ...args);
 // the service a row belongs to ('sp' Spotify, 'yt' YouTube Music, 'sc' SoundCloud, 'lf' Local player, 'nd' Navidrome, 'px' Plex), and the one playing
-const svcOfRow = t => { const u = t?.uri || ''; return /^ytm:/.test(u) ? 'yt' : /^sc:/.test(u) ? 'sc' : /^file:/.test(u) ? 'lf' : /^nd:/.test(u) ? 'nd' : /^px:/.test(u) ? 'px' : 'sp'; };
+const svcOfRow = t => { const u = t?.uri || ''; return /^ytm:/.test(u) ? 'yt' : /^sc:/.test(u) ? 'sc' : /^file:/.test(u) ? 'lf' : /^nd:/.test(u) ? 'nd' : /^px:/.test(u) ? 'px' : /^rb:/.test(u) ? 'rb' : 'sp'; };
 const curRow = () => (YT.on ? W().row : 'sp');
-const ROW_SVC = { sp: 'spotify', yt: 'ytm', sc: 'sc', lf: 'lf', nd: 'nd', px: 'px' }, SVC_NAME = { spotify: 'Spotify', ytm: 'YouTube Music', sc: 'SoundCloud', lf: 'Local player', nd: 'Navidrome', px: 'Plex' };
+const ROW_SVC = { sp: 'spotify', yt: 'ytm', sc: 'sc', lf: 'lf', nd: 'nd', px: 'px', rb: 'rb' }, SVC_NAME = { spotify: 'Spotify', ytm: 'YouTube Music', sc: 'SoundCloud', lf: 'Local player', nd: 'Navidrome', px: 'Plex', rb: 'Radio' };
 
 /* ---------- choosing the service ---------- */
 // how long a switch took, from the click until the new service can play (in the log)
@@ -179,7 +182,7 @@ function svcDialog(title, body) {
   for (const k of Object.keys(SVC_CLS)) if (WEB[k]) redLogoUrl(url => { const i = back.querySelector(`[data-s="${k}"] .svc-logo`); if (i) i.style.backgroundImage = `url(${url})`; }, k);
   return { back, close: () => { others.forEach(el => el.inert = false); back.remove(); } };
 }
-const SVC_CLS = { spotify: 'svc-sp', ytm: 'svc-yt', sc: 'svc-sc', nd: 'svc-nd', px: 'svc-px', lf: 'svc-lf' };   // in the questions' order
+const SVC_CLS = { spotify: 'svc-sp', ytm: 'svc-yt', sc: 'svc-sc', nd: 'svc-nd', px: 'svc-px', rb: 'svc-rb', lf: 'svc-lf' };   // in the questions' order
 const svcName = k => SVC_SWITCH.find(x => x[0] === k)[2];
 const svcSave = list => { LS.set('svcShow', list); LS.set('svcKnown', SVC_SWITCH.map(x => x[0])); };
 /* "Which services do you use?": once after installing or updating Soranix, and again only when an
@@ -277,6 +280,7 @@ function serviceMenu() {
     { label: 'Local player (your PC)', check: cur === 'lf', disabled: !window.desktop?.lf, fn: () => cur !== 'lf' && switchService('lf') },
     { label: 'Navidrome (your server)', check: cur === 'nd', disabled: !window.desktop?.ndapi, fn: () => cur !== 'nd' && switchService('nd') },
     { label: 'Plex (your server)', check: cur === 'px', disabled: !window.desktop?.pxapi, fn: () => cur !== 'px' && switchService('px') },
+    { label: 'Radio (radio-browser.info)', check: cur === 'rb', disabled: !window.desktop?.rbapi, fn: () => cur !== 'rb' && switchService('rb') },
     '-',
     { label: 'Services to show', sub: () => SVC_SWITCH.map(([k, , name]) => ({ label: name, check: svcShown().includes(k),
       fn: () => { const on = svcShown(), next = on.includes(k) ? on.filter(x => x !== k) : [...on, k];
@@ -290,6 +294,7 @@ function serviceMenu() {
 const SVC_SWITCH = [
   ['px', 'PLEX', 'Plex', 'Play your Plex Media Server'],
   ['nd', 'NAVIDROME', 'Navidrome', 'Play your Navidrome server'],
+  ['rb', 'RADIO', 'Radio', 'Play live online radio (radio-browser.info)'],
   ['spotify', 'SPOTIFY', 'Spotify', 'Play Spotify'],
   ['ytm', 'YT MUSIC', 'YouTube Music', 'Play YouTube Music (test)'],
   ['sc', 'SOUNDCLOUD', 'SoundCloud', 'Play SoundCloud (test)'],
@@ -394,7 +399,7 @@ function redTheme() {
     for (const r of rules) {
       if (r.cssRules && !r.selectorText) { scan(r.cssRules); continue; }   // @media and the like
       // the logo is tinted as a whole below (recolouring its rules too would hide the picture)
-      if (!r.selectorText || !r.style || /\.badge|#acct|svc-sp|svc-yt|svc-sc|svc-nd|svc-px/.test(r.selectorText)) continue;   // (mixed playlists keep each service's colour)
+      if (!r.selectorText || !r.style || /\.badge|#acct|svc-sp|svc-yt|svc-sc|svc-nd|svc-px|svc-rb/.test(r.selectorText)) continue;   // (mixed playlists keep each service's colour)
       const decl = [];
       // a rule with green in it is copied whole (its other parts too), so the red copies
       // override each other in the same order as the originals do
@@ -766,15 +771,16 @@ function ytRenderTree() {
     ...(YT.svc === 'sc' && YT.blocked ? [['scverify', 'Verify SoundCloud (bot check)']] : []),
     ['ytsearch', 'Search ' + W().name], ['ythome', 'Discover new music'],
     ['grp', 'Your library'],
-    ...(YT.signedIn ? [['ytliked', W().liked], ...(YT.svc === 'nd' ? ndTreeNodes() : YT.svc === 'px' ? pxTreeNodes() : []), ['grp', 'Playlists' + (YT.playlists.length ? ` (${YT.playlists.length})` : '')],
-      ...YT.playlists.map(p => ['ytpl:' + p.id, p.name, 1])]
+    ...(YT.svc === 'rb' ? [['ytliked', W().liked]]
+      : YT.signedIn ? [['ytliked', W().liked], ...(YT.svc === 'nd' ? ndTreeNodes() : YT.svc === 'px' ? pxTreeNodes() : []), ['grp', 'Playlists' + (YT.playlists.length ? ` (${YT.playlists.length})` : '')],
+        ...YT.playlists.map(p => ['ytpl:' + p.id, p.name, 1])]
       // (SoundCloud: its own sign-in refuses Soranix's built-in browser, so a token from your browser)
       : YT.svc === 'sc' ? [['scsignin', 'Sign in to SoundCloud'], ['scpaste', 'Sign in with authorized token']]
         : YT.svc === 'nd' ? [['ndlogin', 'Connect to your server']]
           : YT.svc === 'px' ? [['pxsignin', 'Sign in with Plex.tv'], ['pxlogin', 'Connect with Server URL & Token']]
             : [['ytlogin', 'Sign in to ' + W().name]]),
     // (the YouTube Music window itself stays hidden; it only shows for signing in, when you're signed out)
-    ...(YT.signedIn ? [['grp', 'Account'], ['ytlogout', 'Log out' + (YT.account ? ' ' + YT.account : '')]] : []),
+    ...(YT.signedIn && YT.svc !== 'rb' ? [['grp', 'Account'], ['ytlogout', 'Log out' + (YT.account ? ' ' + YT.account : '')]] : []),
   ];
   $('#tree').innerHTML = nodes.map(([id, label, lvl]) => id === 'grp'
     ? `<div class="node grp">${esc(label)}</div>`
@@ -884,7 +890,7 @@ async function ytSearch(q, filter = YT.searchTab || 'all', push = true) {
   q = String(q || '').trim(); if (!q) return;
   L.q = q; YT.searchTab = filter;
   const kind = { albums: 'album', artists: 'artist', playlists: 'playlist' }[filter] || 'track';
-  const view = { node: 'ytsearch', title: 'Search: ' + q, sub: W().name, kind, rows: [], loading: true, tabs: YT.svc === 'sc' ? SC_TABS : YT.svc === 'nd' ? ND_TABS : YT.svc === 'px' ? PX_TABS : YT_TABS, tabKey: filter, onTab: k => ytSearch(q, k, false) };
+  const view = { node: 'ytsearch', title: 'Search: ' + q, sub: W().name, kind, rows: [], loading: true, tabs: YT.svc === 'sc' ? SC_TABS : YT.svc === 'nd' ? ND_TABS : YT.svc === 'px' ? PX_TABS : YT.svc === 'rb' ? RB_TABS : YT_TABS, tabKey: filter, onTab: k => ytSearch(q, k, false) };
   setView(view, push);
   try {
     const f = filter === 'all' ? '' : filter;
@@ -940,7 +946,7 @@ async function ytHome() {
     const cur = () => st[+view.tabKey];
     // sections with a "More" page use it; the others (Listen again: your history; the rest: fresh
     // picks from YouTube Music) add what's new, until there's nothing new
-    view.canMore = () => { const c = cur(); return (YT.svc === 'ytm' || YT.svc === 'nd' || YT.svc === 'px') && !!c && !c.busy && !c.done && (c.more ? (c.opened ? !!c.next : true) : true); };
+    view.canMore = () => { const c = cur(); return (YT.svc === 'ytm' || YT.svc === 'nd' || YT.svc === 'px' || YT.svc === 'rb') && !!c && !c.busy && !c.done && (c.more ? (c.opened ? !!c.next : true) : true); };
     view.onMore = async () => {
       const c = cur(); if (!c || c.busy || !view.canMore()) return;
       c.busy = true; renderView(); libStatus('Loading more...');
