@@ -90,6 +90,7 @@
   const path_ = {
     join: (...a) => a.join('/').replace(/\/+/g, '/'),
     basename: p => String(p).split('/').pop(),
+    dirname: p => String(p).replace(/\/[^/]*$/, '') || '/',
     extname: p => { const m = /\.[^./]*$/.exec(String(p).split('/').pop()); return m ? m[0] : ''; },
   };
   const electron_ = {
@@ -134,7 +135,8 @@
     if (Array.isArray(v)) return Promise.all(v.map(x => fixLinks(x, fn, direct)));
     if (v && typeof v === 'object') {
       const out = {};
-      for (const [k, x] of Object.entries(v)) out[k] = fn === 'stream' && k === 'url' ? await viaRelay(x, !direct) : await fixLinks(x, fn, direct);
+      // (a web page's address, opened in the phone's browser, stays as it is)
+      for (const [k, x] of Object.entries(v)) out[k] = k === 'link' ? x : fn === 'stream' && k === 'url' ? await viaRelay(x, !direct) : await fixLinks(x, fn, direct);
       return out;
     }
     return v;
@@ -148,7 +150,9 @@
     }
     const src = await (await fetch(file)).text();
     const mod = { exports: {} };
-    const req = name => ({ fs: fs_, path: path_, crypto: crypto_, electron: electron_, './package.json': { version: '1.0.0' } })[name]
+    // (no DNS lookups here: Radio Browser's list of servers falls back to its fixed one)
+    const dns_ = { promises: { resolve4: async () => { throw new Error('not on Android'); }, reverse: async () => [] } };
+    const req = name => ({ fs: fs_, path: path_, crypto: crypto_, dns: dns_, electron: electron_, './package.json': { version: '1.0.0' } })[name]
       ?? (() => { throw new Error('not on Android: ' + name); })();
     new Function('require', 'module', 'exports', 'Buffer', 'fetch', 'process', src)(req, mod, mod.exports, Buf, fetch_, { platform: 'android', env: {}, versions: { chrome: CHROME } });
     const handlers = {};
@@ -164,7 +168,19 @@
   window.desktop = window.desktop || {};
   window.desktop.ndapi = lazy('navidrome-main.js', 'ndapi', ['navidrome.json']);
   window.desktop.pxapi = lazy('plex-main.js', 'pxapi', ['plex.json']);
-  window.desktop.services = [...(window.desktop.services || []), 'nd', 'px'];
+  window.desktop.services = [...(window.desktop.services || []), 'nd', 'px', 'rb'];
+  // Radio Browser (radio-main.js): a station's stream through the relay (most are plain http,
+  // which this page may not play, and none allow the cross-site read the equalizer needs). An HLS
+  // station's playlist stays as it is: hls.js asks for it and its pieces through the relay itself
+  // (android-radio.js), so the pieces' addresses are found next to the playlist's own.
+  let rbP = null;
+  window.sxRelay = url => viaRelay(url, true);
+  window.desktop.rbapi = async (fn, args) => {
+    const call = await (rbP ||= loadMain('radio-main.js', 'rbapi', ['radio.json']));
+    if (fn !== 'stream') return call(fn, args);
+    const s = await call.handlers.rbapi(null, fn, args);
+    return { ...s, url: s.hls ? s.url : await viaRelay(s.url, true), track: await fixLinks(s.track, fn, true) };
+  };
 
   // ---- SoundCloud: the desktop's soundcloud-main.js, with stand-ins for Electron's window and
   // session: the window is a hidden page (android-hidden.js; shown to sign in or pass SoundCloud's

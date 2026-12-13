@@ -19,7 +19,7 @@ import java.util.Locale;
  * the header the page needs for its equalizer and visualizers (Access-Control-Allow-Origin),
  * which the service's own servers leave out. Seeking works (Range is passed along). Only the
  * music services' own hosts are relayed (Pandora's, and the servers the player was given links to:
- * your Navidrome or Plex server), nothing else.
+ * your Navidrome or Plex server, a radio station's), and where they redirect to, nothing else.
  */
 final class AudioRelay {
     private static ServerSocket server;
@@ -139,11 +139,24 @@ final class AudioRelay {
             if (q < 0) { out.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1)); return; }
             URL target = new URL(URLDecoder.decode(path.substring(q + 3), "UTF-8"));
             if (!allowed(target)) { out.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1)); return; }
-            HttpURLConnection c = (HttpURLConnection) target.openConnection();
-            c.setConnectTimeout(20000);
-            c.setReadTimeout(30000);
-            if (range != null) c.setRequestProperty("Range", range);
-            int code = c.getResponseCode();
+            // redirects followed here, http to https too (Java won't on its own; radio stations'
+            // links often move on like that): where an allowed link leads is allowed
+            HttpURLConnection c;
+            int code;
+            for (int hop = 0; ; hop++) {
+                c = (HttpURLConnection) target.openConnection();
+                c.setInstanceFollowRedirects(false);
+                c.setConnectTimeout(20000);
+                c.setReadTimeout(30000);
+                if (range != null) c.setRequestProperty("Range", range);
+                code = c.getResponseCode();
+                String to = code >= 300 && code < 400 ? c.getHeaderField("Location") : null;
+                if (to == null || hop >= 5) break;
+                URL next = new URL(target, to);
+                if (!"https".equals(next.getProtocol()) && !"http".equals(next.getProtocol())) break;
+                c.disconnect();
+                target = next;
+            }
             StringBuilder h = new StringBuilder();
             h.append("HTTP/1.1 ").append(code).append(code == 206 ? " Partial Content" : code == 200 ? " OK" : " Error").append("\r\n");
             for (String k : new String[]{"Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"}) {
