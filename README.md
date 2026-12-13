@@ -3,6 +3,8 @@
 **A classic-style desktop music player for Spotify (Premium or free), YouTube Music, SoundCloud, Pandora (USA), your own Plex or Navidrome server and your own music files on Windows, now also on Mac and Linux (test builds).**
 Skinned, dockable windows, a real playlist editor, MilkDrop-style visuals, synced lyrics, song comments in IRC style, playlists that mix songs from every service, downloads, a Discord "Listening to" activity, Last.fm scrobbling, and a design built around one goal: use as few Spotify requests as possible, so you don't hit Spotify's cooldowns.
 
+**[Join the Soranix Discord](https://discord.gg/NGJ5wzVEd5)** for help, ideas and news.
+
 **Spotify mode** (green), with the default skin: player, equalizer, playlist, library, Now Playing and the new Visualizer window:
 
 ![Soranix in Spotify mode: the player, equalizer, playlist editor, library with a search, Now Playing and the Visualizer window](docs/screenshots/spotify.png)
