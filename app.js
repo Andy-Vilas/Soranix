@@ -3991,6 +3991,7 @@ function applySizes() {
   }
   if (sz.pl) { $('#w-pl .zoom').style.width = sz.pl[0] + 'px'; $('#pllist').style.height = sz.pl[1] + 'px'; }
   if (sz.qu) { $('#w-qu .zoom').style.width = sz.qu[0] + 'px'; $('#qu-list').style.height = sz.qu[1] + 'px'; }
+  if (sz.eq) { $('#w-eq .zoom').style.width = sz.eq[0] + 'px'; $('#upn-list').style.height = sz.eq[1] + 'px'; }
   if (sz.vz) { $('#w-vz .zoom').style.width = sz.vz[0] + 'px'; $('#vz-cv').style.height = sz.vz[1] + 'px'; }
   const tw = LS.get('treeW'); if (tw) $('.treecol').style.width = tw + 'px';
 }
@@ -4067,9 +4068,9 @@ function setupResizing() {
     keepVisible(); updateClutter(); reportPlayer();
     showMsg(near ? 'SIZE: ' + ({ 1: 'NORMAL', 2: 'MEDIUM', 3: 'LARGE', 4: '4X', 5: '5X' })[Math.round(near * (window.devicePixelRatio || 1))] : 'SIZE: CUSTOM ' + zoomPct(z) + '%', 1200);
   });
-  // queue: same classic grip
-  {
-    const qz = $('#w-qu .zoom'), ql = $('#qu-list');
+  // queue and Up Next: same classic grip
+  for (const [win, sel] of [['qu', '#qu-list'], ['eq', '#upn-list']]) {
+    const qz = $(`#w-${win} .zoom`), ql = $(sel);
     const qg = document.createElement('div'); qg.className = 'plgrip'; qg.title = 'Drag to resize'; qz.appendChild(qg);
     let qw0, qh0;
     const qmv = (dx, dy) => {
@@ -4078,7 +4079,7 @@ function setupResizing() {
       ql.style.height = Math.max(33, Math.round(qh0 + dy / k)) + 'px';
     };
     qmv.start = () => { qw0 = qz.offsetWidth; qh0 = ql.offsetHeight; };
-    dragResize(qg, qmv, () => saveSize('qu', qz.offsetWidth, ql.offsetHeight));
+    dragResize(qg, qmv, () => saveSize(win, qz.offsetWidth, ql.offsetHeight));
   }
   // Visualizer: same grip, any size
   {
@@ -4106,6 +4107,7 @@ function resetWindows() {
   for (const k of Object.keys(RESIZABLE)) { winEl(k).style.width = ''; winEl(k).style.height = ''; }
   $('#w-pl .zoom').style.width = ''; $('#pllist').style.height = '';
   $('#w-qu .zoom').style.width = ''; $('#qu-list').style.height = '';
+  $('#w-eq .zoom').style.width = ''; $('#upn-list').style.height = '';
   layoutDefault();
   if (isShown('lyr')) placeLyrics();
   if (isShown('art')) placeArtistWin();
