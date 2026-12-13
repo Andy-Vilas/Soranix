@@ -572,20 +572,41 @@ function drawTime() {
    this is a simulated analyzer that moves with play/pause. */
 const vis = { bars: new Array(19).fill(0), peaks: new Array(19).fill(0), phase: [...Array(19)].map(() => Math.random() * 6.28) };
 let visIdle = false;
+// The player's analyser in the skin's own colours when it has them (viscolor.txt, 24 colours as
+// in Winamp: 0 the background, 1 its dots, 2-17 the bars from the top row down, 18-22 the
+// oscilloscope, brightest in the middle, 23 the peaks); otherwise Soranix's green / yellow / red
+const visSkin = () => (SKIN.on && SKIN.vis?.length >= 24 ? SKIN.vis : null);
+const OSC_ROW = [3, 3, 2, 2, 1, 1, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4];
+function visBg(c, W, H) {
+  const v = visSkin(); if (!v) return;
+  c.fillStyle = v[0]; c.fillRect(0, 0, W, H);
+  c.fillStyle = v[1]; for (let x = 0; x < W; x += 2) for (let y = 1; y < H; y += 2) c.fillRect(x, y, 1, 1);
+}
+function visBarColor(y, H) {   // (y counted up from the bottom row)
+  const v = visSkin(); if (v) return v[2 + Math.min(15, Math.floor((H - 1 - y) * 16 / H))];
+  const f = y / H; return f > 0.8 ? '#e02000' : f > 0.55 ? '#e0c000' : '#00c000';
+}
+const visPeakColor = () => visSkin()?.[23] || '#a8a8c8';
+function visOscColor(row, H) {  // (row counted down from the top)
+  // (Winamp's middle is row 7 of 16; this oscilloscope's is row 8, hence the row above)
+  const v = visSkin(); return v ? v[18 + OSC_ROW[Math.max(0, Math.min(15, Math.floor(row * 16 / H) - 1))]] : '#00e000';
+}
 function drawVis() {
   const cv = $('#viscv'), c = cv.getContext('2d'), W = cv.width, H = cv.height;
   const playing = S.track && !S.paused && !S.stopped, t = performance.now() / 1000;
-  const settled = !playing && vis.bars.every(b => b < 0.01) && vis.peaks.every(p => p < 0.02);
+  // (the oscilloscope has no bars to fall: it's done as soon as the music stops)
+  const settled = !playing && (S.visMode !== 0 || (vis.bars.every(b => b < 0.01) && vis.peaks.every(p => p < 0.02)));
   if (settled && visIdle) return; // already blank: no repaint
   visIdle = settled;
   c.clearRect(0, 0, W, H);
   if (S.visMode === 2) return;
+  if (!settled) visBg(c, W, H);
   if (playing && audioLive()) return drawRealVis(c, W, H);
   if (S.visMode === 1) {
-    c.fillStyle = '#00e000';
     for (let x = 0; x < W; x++) {
       const a = playing ? Math.sin(x * 0.35 + t * 9) * 0.45 + Math.sin(x * 0.11 - t * 5) * 0.35 + (Math.random() - 0.5) * 0.3 : 0;
-      c.fillRect(x, Math.round(H / 2 + a * (H / 2 - 1)), 1, 1);
+      const y = Math.round(H / 2 + a * (H / 2 - 1));
+      c.fillStyle = visOscColor(y, H); c.fillRect(x, y, 1, 1);
     }
     return;
   }
@@ -600,8 +621,8 @@ function drawVis() {
     vis.bars[i] = target > vis.bars[i] ? target : Math.max(0, vis.bars[i] - 0.05);
     vis.peaks[i] = vis.bars[i] > vis.peaks[i] ? vis.bars[i] : Math.max(0, vis.peaks[i] - 0.012);
     const bh = Math.round(vis.bars[i] * H), x = i * 4;
-    for (let y = 0; y < bh; y++) { const f = y / H; c.fillStyle = f > 0.8 ? '#e02000' : f > 0.55 ? '#e0c000' : '#00c000'; c.fillRect(x, H - 1 - y, 3, 1); }
-    if (vis.peaks[i] > 0.02) { c.fillStyle = '#a8a8c8'; c.fillRect(x, H - 1 - Math.round(vis.peaks[i] * (H - 1)), 3, 1); }
+    for (let y = 0; y < bh; y++) { c.fillStyle = visBarColor(y, H); c.fillRect(x, H - 1 - y, 3, 1); }
+    if (vis.peaks[i] > 0.02) { c.fillStyle = visPeakColor(); c.fillRect(x, H - 1 - Math.round(vis.peaks[i] * (H - 1)), 3, 1); }
   }
 }
 function drawMarquee(now) {
@@ -4392,10 +4413,9 @@ function audioLive() {
 function drawRealVis(c, W, H) {
   if (S.visMode === 2) return;
   if (S.visMode === 1) {
-    c.fillStyle = '#00e000';
     for (let x = 0; x < W; x++) {
-      const v = (AUD.time[Math.floor(x / W * AUD.time.length)] - 128) / 128;
-      c.fillRect(x, Math.round(H / 2 + v * (H / 2 - 1)), 1, 1);
+      const v = (AUD.time[Math.floor(x / W * AUD.time.length)] - 128) / 128, y = Math.round(H / 2 + v * (H / 2 - 1));
+      c.fillStyle = visOscColor(y, H); c.fillRect(x, y, 1, 1);
     }
     return;
   }
@@ -4409,8 +4429,8 @@ function drawRealVis(c, W, H) {
     vis.bars[i] = target > vis.bars[i] ? target : Math.max(0, vis.bars[i] - 0.06);
     vis.peaks[i] = vis.bars[i] > vis.peaks[i] ? vis.bars[i] : Math.max(0, vis.peaks[i] - 0.012);
     const bh = Math.round(vis.bars[i] * H), x = i * 4;
-    for (let y = 0; y < bh; y++) { const f = y / H; c.fillStyle = f > 0.8 ? '#e02000' : f > 0.55 ? '#e0c000' : '#00c000'; c.fillRect(x, H - 1 - y, 3, 1); }
-    if (vis.peaks[i] > 0.02) { c.fillStyle = '#a8a8c8'; c.fillRect(x, H - 1 - Math.round(vis.peaks[i] * (H - 1)), 3, 1); }
+    for (let y = 0; y < bh; y++) { c.fillStyle = visBarColor(y, H); c.fillRect(x, H - 1 - y, 3, 1); }
+    if (vis.peaks[i] > 0.02) { c.fillStyle = visPeakColor(); c.fillRect(x, H - 1 - Math.round(vis.peaks[i] * (H - 1)), 3, 1); }
   }
 }
 if (window.desktop) setTimeout(() => startAudioCapture(), 1500);
