@@ -2215,7 +2215,31 @@ async function isLiked(uris) {
   catch { return null; }
 }
 function goArtist(id) { return openArtistInfo(id); }
+/* Go to album: Spotify asks for the album; My music (local) opens it from its Albums; Navidrome,
+   Plex and YouTube Music open it by the album id their songs carry (YouTube Music: asked for when
+   a song saved before didn't keep it). SoundCloud songs don't say which album they're on, so the
+   menu leaves the item out there; YouTube Music videos aren't on an album, so it's greyed out. */
+function canGoAlbum(t) {
+  if (!t || t.episode) return false;
+  const svc = svcOfRow(t);
+  if (svc === 'lf') return locOn() && !!lfFindAlbum(t);
+  if (svc === 'nd' || svc === 'px') return YT.on && YT.svc === svc && !!t.albumId;
+  if (svc === 'yt') return YT.on && YT.svc === 'ytm' && !!(t.albumId || t.album);
+  return svc === 'sp' && !YT.on;
+}
 function goAlbum(t) {
+  const svc = svcOfRow(t);
+  if (svc === 'lf') return lfGoAlbum(t);
+  if (svc === 'nd' || svc === 'px') {
+    showWin('lib', true);
+    return ytOpenItem({ type: 'album', id: t.albumId, name: t.album || 'Album', artist: t.artist || '', img: t.img, imgLarge: t.imgLarge });
+  }
+  if (svc === 'yt') return act('Go to album', async () => {
+    const id = t.albumId || (await ytCall('song', t.id))?.albumId;
+    if (!id) return showMsg('NO ALBUM FOR THIS SONG', 2000);
+    showWin('lib', true);
+    return ytOpenItem({ type: 'album', id, name: t.album || 'Album', artist: t.artist || '', img: t.img, imgLarge: t.imgLarge });
+  });
   return act('Go to album', async () => {
     let id = t.albumId;
     if (!id) id = (await api('/tracks/' + (t.id || idOf(t.uri)))).album.id;
@@ -2284,7 +2308,8 @@ async function songMenu(e, tracks, src) {
     artists.length > 1
       ? { label: 'Go to artist', key: 'Alt+A', sub: artists.map(a => ({ label: a.name, fn: () => (YT.on ? openWebArtist({ name: a.name }) : goArtist(a.id)) })) }
       : { label: 'Go to artist', key: 'Alt+A', disabled: YT.on ? !artists[0]?.name : !artists[0]?.id, fn: () => (YT.on ? openWebArtist({ name: artists[0].name }) : goArtist(artists[0].id)) },
-    { label: 'Go to album', key: 'A', disabled: !one || one.episode, fn: () => goAlbum(one) },
+    // (marked web in My music, Navidrome, Plex and YouTube Music, which can open albums too)
+    { label: 'Go to album', key: 'A', web: YT.on && ['lf', 'nd', 'px', 'ytm'].includes(YT.svc), disabled: !canGoAlbum(one), fn: () => goAlbum(one) },
     '-',
     // a link to each song's own page, on its own service (Spotify, YouTube Music, SoundCloud)
     { label: 'Share', key: 'S', web: true, disabled: !tracks.length, sub: () => [
