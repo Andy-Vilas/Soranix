@@ -94,6 +94,29 @@ function register(ipcMain, app) {
     return (Array.isArray(list) ? list : []).map(s => station(s, favs)).filter(Boolean);
   };
 
+  /* A typed country ("egypt", "south korea", "uk", "DE") as its two-letter code. Radio Browser's own
+     country search wants the exact capitals and its long official names, so the list of countries is
+     asked for once and matched here, also by the everyday English names. */
+  const COUNTRY_SHORT = { uk: 'GB', england: 'GB', britain: 'GB', usa: 'US', america: 'US', uae: 'AE', holland: 'NL', turkey: 'TR' };
+  const plain = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^the /, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  let countries = null;
+  async function countryCode(q) {
+    const want = plain(q);
+    if (!want) return '';
+    if (!countries) {
+      const everyday = new Intl.DisplayNames(['en'], { type: 'region' });
+      const list = await api('/json/countries?order=stationcount&reverse=true');   // (most stations first)
+      countries = (Array.isArray(list) ? list : []).filter(c => /^[A-Z]{2}$/.test(c.iso_3166_1 || ''))
+        .map(c => { let n = ''; try { n = everyday.of(c.iso_3166_1); } catch {} return { code: c.iso_3166_1, names: [plain(n), plain(c.name)] }; });
+    }
+    const short = COUNTRY_SHORT[want] || (want.length === 2 ? want.toUpperCase() : '');
+    const hit = countries.find(c => c.code === short)
+      || countries.find(c => c.names.includes(want))
+      || countries.find(c => c.names.some(n => n.startsWith(want)))
+      || countries.find(c => c.names.some(n => n.includes(want)));
+    return hit ? hit.code : '';
+  }
+
   const PAGE = 40, HOME_PAGE = 60;
   const SHELVES = {
     topvote: ['Top Voted', '/json/stations/topvote?hidebroken=true'],
@@ -116,8 +139,12 @@ function register(ipcMain, app) {
     async findPage(q, filter, next) {
       const off = Number(next) || 0;
       const query = String(q || '').trim();
-      const param = filter === 'tag' ? 'tag' : filter === 'country' ? 'country' : 'name';
-      const list = await api(`/json/stations/search?${param}=${encodeURIComponent(query)}&order=votes&reverse=true&hidebroken=true&limit=${PAGE}&offset=${off}`);
+      let param = filter === 'tag' ? 'tag' : 'name', value = query;
+      if (filter === 'country') {
+        param = 'countrycode'; value = await countryCode(query);
+        if (!value) return { items: [], next: null };
+      }
+      const list = await api(`/json/stations/search?${param}=${encodeURIComponent(value)}&order=votes&reverse=true&hidebroken=true&limit=${PAGE}&offset=${off}`);
       const items = stations(list);
       return { items, next: Array.isArray(list) && list.length >= PAGE ? String(off + PAGE) : null };
     },
