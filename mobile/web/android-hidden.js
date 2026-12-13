@@ -89,6 +89,9 @@
       try { SxHidden.audio(btoa(s)); } catch (e) {}
     }, 40);
   })()`;
+  // the balance (left and right volumes), for the YouTube Music page too (android-audio.js)
+  let mixWant = null;
+  window.sxHiddenMix = (l, r) => { mixWant = [l, r]; if (VIEW.ytm?.bridged) N().hiddenExec({ name: 'ytm', code: `window.__sxEq && window.__sxEq.setMix(${l}, ${r}, 0.02)` }).catch(() => {}); };
   // the player's equalizer settings, for the YouTube Music page too
   window.sxHiddenEq = s => { eqWant = s; if (VIEW.ytm?.bridged) N().hiddenExec({ name: 'ytm', code: `window.__sxEq && window.__sxEq.set(${JSON.stringify(s)})` }).catch(() => {}); };
   function ytmNav(url) {
@@ -135,7 +138,7 @@
       await N().hiddenExec({ name: 'ytm', code: bridgeSrc ||= await text('ytm-bridge.js') });
       // the equalizer goes in too, as on the desktop (main.js puts eq-frame.js in this window), and
       // what plays is measured for the player's visualizers (sendAudio below)
-      await N().hiddenExec({ name: 'ytm', code: (eqSrc ||= await text('eq-frame.js')) + ';' + AUDIO_PUMP + (eqWant ? `;window.__sxEq.set(${JSON.stringify(eqWant)})` : '') });
+      await N().hiddenExec({ name: 'ytm', code: (eqSrc ||= await text('eq-frame.js')) + ';' + AUDIO_PUMP + (eqWant ? `;window.__sxEq.set(${JSON.stringify(eqWant)})` : '') + (mixWant ? `;window.__sxEq.setMix(${mixWant.join(',')}, 0)` : '') });
       v.bridged = true;
     }
     return run('ytm', `window.__sx.${fn}(...${JSON.stringify(Array.isArray(args) ? args : [])})`);

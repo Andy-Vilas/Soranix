@@ -10,6 +10,13 @@
   let lastEq = null;
   window.sxOutputEq = () => { const s = lastEq || (typeof EQS !== 'undefined' ? EQS : null); if (!s) return;
     window.Capacitor?.Plugins?.SoranixNative?.outputEq({ on: !!s.on && premium(), pre: +s.pre || 0, bands: (s.bands || []).map(Number) }).catch(e => console.warn('[eq]', e.message)); };
+  // the balance: every player's sound through one left and one right volume, as on a Mac or
+  // Linux (eq-frame.js); the page's players and the hidden YouTube Music page. Spotify Premium's
+  // protected sound can't be panned here.
+  window.desktop.setBalance = b => {
+    const p = Math.max(-100, Math.min(100, Number(b) || 0)) / 100, l = p > 0 ? 1 - p : 1, r = p < 0 ? 1 + p : 1;
+    window.__sxEq?.setMix(l, r, 0.02); window.sxHiddenMix?.(l, r);
+  };
   window.desktop.setEq = s => { lastEq = s; window.__sxEq?.set(s); window.sxHiddenEq?.(s); window.sxOutputEq(); };
   window.audioStart = async function () {
     if (!window.__sxEq) return false;
