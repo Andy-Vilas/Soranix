@@ -34,7 +34,7 @@ with the commit that fixed it.
 - [x] **3. The relay follows any redirect.** *Fixed: a public server's redirect into this phone or a private network (home, carrier, link-local; a name that can't be looked up counts as private) is refused; your own server at home may still redirect within it; public to public still followed. 4 tests. Limit: the name is looked up again to connect, so a server changing its DNS answer in between (rebinding) isn't caught. Android only (the desktop has no relay).* An allowed address (a radio station's) can send it on
   to any http(s) address, your home network's too, and the relay fetches it. Refuse private
   addresses after a redirect.
-- [ ] **4. Backups** (`allowBackup="true"`) copy the page's storage (sign-ins) into Android's
+- [x] **4. Backups** *Fixed: `allowBackup="false"` (no cloud backups; moving to a new phone still copies, Android 12+). Test: test/android-config.test.js. Android only.* (`allowBackup="true"`) copy the page's storage (sign-ins) into Android's
   backups. Passwords kept with `keep` are locked by the keystore; the page's own storage isn't.
 - [ ] **5. Spotify's sign-in pages run in the main web view** (`allowNavigation`), where
   Capacitor's bridge (cookies, kept secrets) is reachable. It's Spotify, but worth knowing.
