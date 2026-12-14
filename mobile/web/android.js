@@ -48,7 +48,9 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
    - portrait: one column, the screen's width; the playlist takes the height that's left;
    - landscape: two halves, each a stack of its own: at first the player's windows on the left,
      the playlist on the right (it fills its half's height). The page scrolls as one, both
-     halves together. The library, lyrics, MilkDrop... open over the right half.
+     halves together. Every window on one half: that stack in the middle (a window alone goes
+     where it's dragged: left, middle or right). The library, lyrics, MilkDrop... open over the
+     right half (a stack of its own then moves to the left half).
    A window's title bar held (a short buzz: it lifts), then dragged up or down, moves it in its
    stack, and in landscape across to the other half; the grab bar under Up Next, the visualizer and the queue sets their
    height. Order, halves and heights are kept. */
@@ -100,6 +102,9 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
     const ids = L.order.filter(shown);
     const sides = { l: ids.filter(id => sideOf(id) === 'l'), r: ids.filter(id => sideOf(id) === 'r') };
     const one = !sides.l.length || !sides.r.length;
+    // a big window open (library, lyrics, MilkDrop...) covers the right half (android.css): a stack
+    // of its own then goes to the left half, not the middle, where half of it would be under it
+    const big = [...document.querySelectorAll('.win.lib')].some(w => !w.classList.contains('hidden'));
     if (pl && pz) { pl.style.setProperty('--pz', z.toFixed(4)); pz.style.width = '275px'; }
     if (list && pl && shown('w-pl')) {
       const others = sides[sideOf('w-pl')].filter(id => id !== 'w-pl').reduce((h, id) => h + document.getElementById(id).offsetHeight, 0);
@@ -107,7 +112,9 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
       list.style.height = Math.max(58, Math.floor((H - others - chrome) / z)) + 'px';
     }
     for (const s of ['l', 'r']) {
-      const x = one ? Math.round((W - half) / 2) : s === 'l' ? 0 : W - half;
+      // (one stack: where it was put, L.alone: the middle at first; the left half if a big window
+      //  covers the right)
+      const x = one ? (big || L.alone === 'l' ? 0 : L.alone === 'r' ? W - half : Math.round((W - half) / 2)) : s === 'l' ? 0 : W - half;
       let y = 0;
       for (const id of sides[s]) {
         const w = document.getElementById(id);
@@ -151,6 +158,15 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
         done();
         if (!moving) return;
         w.classList.remove('sx-moving'); w.style.transform = '';
+        // landscape, the only window open: it goes where it's let go (the left, middle or right
+        // third), and stays there (were it only moved to a half, one stack is put in the middle)
+        if (two && !L.order.some(id => id !== w.id && shown(id))) {
+          const f = ev.clientX / innerWidth;
+          L.alone = f < 1 / 3 ? 'l' : f > 2 / 3 ? 'r' : 'm';
+          L.side[w.id] = L.alone === 'r' ? 'r' : 'l';
+          save(); fit();
+          return;
+        }
         // landscape: the half the finger is over
         const side = two ? (ev.clientX < innerWidth / 2 ? 'l' : 'r') : sideOf(w.id);
         if (two) L.side[w.id] = side;

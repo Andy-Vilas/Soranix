@@ -90,6 +90,7 @@ function page({ files = {}, http = null, globals = {}, native: own = {} } = {}) 
     setInterval: () => 0, clearInterval: () => {}, performance, structuredClone, DOMException,
     indexedDB: fakeIndexedDB(),
     addEventListener: (type, fn) => { (winEvents[type] ||= []).push(fn); },
+    removeEventListener: (type, fn) => { winEvents[type] = (winEvents[type] || []).filter(f => f !== fn); },
     localStorage: (() => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; })(),
     crypto: nodeCrypto.webcrypto, navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 16) Chrome/140.0.0.0 Mobile Safari/537.36' },
     Capacitor: { Plugins: { SoranixNative: native, CapacitorHttp: capacitorHttp } },
