@@ -20,9 +20,26 @@ import java.util.Locale;
  * which the service's own servers leave out. Seeking works (Range is passed along). Only the
  * music services' own hosts are relayed (Pandora's, and the servers the player was given links to:
  * your Navidrome or Plex server, a radio station's), and where they redirect to, nothing else.
+ * Only Soranix's page may use it: every address starts with a secret, new each time the app
+ * starts (other apps on the phone, and web pages in its browser, can reach 127.0.0.1 too, and
+ * would otherwise be served the phone's whole music library), and only Soranix's page
+ * (https://127.0.0.1) may read what it answers.
  */
 final class AudioRelay {
     private static ServerSocket server;
+    /** The page that may read the relay's answers: Soranix's own (capacitor.config.json). */
+    static final String ORIGIN = "https://127.0.0.1";
+    /** The first part of every address: 128 random bits, new each time the app starts. */
+    static final String SECRET = newSecret();
+    private static String newSecret() {
+        byte[] b = new byte[16];
+        new java.security.SecureRandom().nextBytes(b);
+        StringBuilder h = new StringBuilder();
+        for (byte x : b) h.append(String.format("%02x", x));
+        return h.toString();
+    }
+    /** The relay's address, for the page: http://127.0.0.1:PORT/SECRET (it starts on first use). */
+    static String base() throws Exception { return "http://127.0.0.1:" + start() + "/" + SECRET; }
     /** For the phone's own music (/lf/<id>, /lf-art/<id>): PhoneMusic.java. */
     static android.content.Context ctx;
     /** Servers the player was given links to (your Navidrome or Plex server): relayed too. */
@@ -86,12 +103,12 @@ final class AudioRelay {
                 // no cover: an empty (see-through) picture, not a broken-picture sign in the lists
                 byte[] none = android.util.Base64.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", android.util.Base64.DEFAULT);
                 out.write(("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: " + none.length
-                        + "\r\nCache-Control: max-age=86400\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+                        + "\r\nCache-Control: max-age=86400\r\nAccess-Control-Allow-Origin: " + ORIGIN + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
                 if (!method.equals("HEAD")) out.write(none);
                 return;
             }
             out.write(("HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: " + jpg.length
-                    + "\r\nCache-Control: max-age=86400\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+                    + "\r\nCache-Control: max-age=86400\r\nAccess-Control-Allow-Origin: " + ORIGIN + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
             if (!method.equals("HEAD")) out.write(jpg);
             return;
         }
@@ -107,7 +124,7 @@ final class AudioRelay {
             h.append("Content-Type: ").append(type == null ? "audio/mpeg" : type).append("\r\n");
             h.append("Content-Length: ").append(to - from + 1).append("\r\n");
             if (partial) h.append("Content-Range: bytes ").append(from).append('-').append(to).append('/').append(size).append("\r\n");
-            h.append("Accept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: Content-Length, Content-Range\r\nConnection: close\r\n\r\n");
+            h.append("Accept-Ranges: bytes\r\nAccess-Control-Allow-Origin: " + ORIGIN + "\r\nAccess-Control-Expose-Headers: Content-Length, Content-Range\r\nConnection: close\r\n\r\n");
             out.write(h.toString().getBytes(StandardCharsets.ISO_8859_1));
             if (method.equals("HEAD")) return;
             try (java.io.FileInputStream in = fd.createInputStream()) {
@@ -118,7 +135,7 @@ final class AudioRelay {
                 while (left > 0 && (n = in.read(buf, 0, (int) Math.min(buf.length, left))) > 0) { out.write(buf, 0, n); left -= n; }
             }
         } catch (java.io.FileNotFoundException e) {
-            out.write("HTTP/1.1 404 Not Found\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
+            out.write(("HTTP/1.1 404 Not Found\r\nAccess-Control-Allow-Origin: " + ORIGIN + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
         }
     }
 
@@ -136,11 +153,18 @@ final class AudioRelay {
             OutputStream out = sock.getOutputStream();
             String[] parts = first.split(" ");
             if (parts.length < 2) return;
-            if (parts[0].equals("OPTIONS")) {
-                out.write(("HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Range\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+            // the secret, as the address's whole first part (compared in constant time)
+            String mine = "/" + SECRET + "/", asked = parts[1];
+            if (asked.length() <= mine.length() || !java.security.MessageDigest.isEqual(
+                    asked.substring(0, mine.length()).getBytes(StandardCharsets.ISO_8859_1), mine.getBytes(StandardCharsets.ISO_8859_1))) {
+                out.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
                 return;
             }
-            String path = parts[1];
+            String path = asked.substring(mine.length() - 1);
+            if (parts[0].equals("OPTIONS")) {
+                out.write(("HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: " + ORIGIN + "\r\nAccess-Control-Allow-Headers: Range\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+                return;
+            }
             if (path.startsWith("/lf/") || path.startsWith("/lf-art/")) { local(out, parts[0], path, range); return; }
             int q = path.indexOf("?u=");
             if (q < 0) { out.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1)); return; }
@@ -171,7 +195,7 @@ final class AudioRelay {
                 if (v != null) h.append(k).append(": ").append(v).append("\r\n");
             }
             if (c.getHeaderField("Accept-Ranges") == null) h.append("Accept-Ranges: bytes\r\n");
-            h.append("Access-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: Content-Length, Content-Range\r\nConnection: close\r\n\r\n");
+            h.append("Access-Control-Allow-Origin: " + ORIGIN + "\r\nAccess-Control-Expose-Headers: Content-Length, Content-Range\r\nConnection: close\r\n\r\n");
             out.write(h.toString().getBytes(StandardCharsets.ISO_8859_1));
             if (parts[0].equals("HEAD")) return;
             try (InputStream body = code >= 400 ? c.getErrorStream() : c.getInputStream()) {

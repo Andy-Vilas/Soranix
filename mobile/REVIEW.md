@@ -5,7 +5,7 @@ with the commit that fixed it.
 
 ## Security
 
-- [ ] **1. The audio relay has no password.** `AudioRelay.java` listens on `127.0.0.1` and anyone
+- [x] **1. The audio relay has no password.** *Fixed: a 128-bit secret starts every address (new each start; checked in constant time), refusals carry no cross-site header, answers only for `https://127.0.0.1`. 7 relay tests. Still to check on a device: local songs, radio, and an outside request refused.* `AudioRelay.java` listens on `127.0.0.1` and anyone
   on the phone can ask it for things: every other app (no permission needed), and maybe web pages
   in the phone's browser, since every answer says `Access-Control-Allow-Origin: *`. It serves the
   phone's whole music library and its covers at `/lf/<id>` and `/lf-art/<id>`, ids counting up

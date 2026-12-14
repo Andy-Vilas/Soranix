@@ -192,7 +192,7 @@ public class SoranixNative extends Plugin {
             try {
                 AudioRelay.ctx = getContext().getApplicationContext();
                 JSObject r = JSObject.fromJSONObject(PhoneMusic.list(getContext()));
-                r.put("base", "http://127.0.0.1:" + AudioRelay.start());
+                r.put("base", AudioRelay.base());
                 call.resolve(r);
             } catch (Exception e) { call.reject("Could not read the phone's music: " + e.getMessage()); }
         }, "phone-music").start();
@@ -304,7 +304,7 @@ public class SoranixNative extends Plugin {
     public void relay(PluginCall call) {
         try {
             JSObject r = new JSObject();
-            r.put("base", "http://127.0.0.1:" + AudioRelay.start() + "/a?u=");
+            r.put("base", AudioRelay.base() + "/a?u=");
             call.resolve(r);
         } catch (Exception e) {
             call.reject("Audio relay failed: " + e.getMessage());

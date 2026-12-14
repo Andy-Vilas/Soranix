@@ -98,9 +98,9 @@ public class AudioRelayTest {
         return u;
     }
 
-    /** The relay's address for a link, as the page is given it (SoranixNative.relay). */
+    /** The relay's address for a link, as the page is given it (SoranixNative.relay): with its secret. */
     static String relayPath(String link) throws Exception {
-        return "/a?u=" + URLEncoder.encode(link, "UTF-8");
+        return "/" + AudioRelay.SECRET + "/a?u=" + URLEncoder.encode(link, "UTF-8");
     }
 
     static Answer ask(String method, String path, String... headers) throws Exception {
@@ -230,7 +230,7 @@ public class AudioRelayTest {
     }
 
     @Test public void unknownAddressesAreNotFound() throws Exception {
-        assertEquals(404, ask("GET", "/nothing-here").code());
+        assertEquals(404, ask("GET", "/" + AudioRelay.SECRET + "/nothing-here").code());
     }
 
     // ---------------------------------------------------------------- the phone's own music: seeking
@@ -255,7 +255,6 @@ public class AudioRelayTest {
     // Each fails today, and is ignored (@Ignore) until its fix: the fix takes the @Ignore away.
 
     /** #1: any app on the phone, or a web page, may use the relay: it must need its secret. */
-    @Ignore("REVIEW.md #1: the relay has no secret yet")
     @Test public void refusesRelayingWithoutTheSecret() throws Exception {
         Upstream u = upstream(r -> ok("song"), true);
         Answer a = ask("GET", "/a?u=" + URLEncoder.encode(u.base() + "/a.mp3", "UTF-8"));
@@ -264,18 +263,44 @@ public class AudioRelayTest {
     }
 
     /** #1: the phone's music, to anyone who asks (/lf/1, /lf/2...): it must need the secret too. */
-    @Ignore("REVIEW.md #1: the relay has no secret yet")
     @Test public void refusesPhoneMusicWithoutTheSecret() throws Exception {
         assertEquals(403, ask("GET", "/lf/1").code());
         assertEquals(403, ask("GET", "/lf-art/1").code());
     }
 
     /** #1: any web page may read what the relay answers (Access-Control-Allow-Origin: *). */
-    @Ignore("REVIEW.md #1: every site may read the relay's answers")
     @Test public void onlySoranixsPageMayReadTheAnswers() throws Exception {
         Upstream u = upstream(r -> ok("song"), true);
         assertEquals("https://127.0.0.1", ask("GET", relayPath(u.base() + "/a.mp3")).headers.get("access-control-allow-origin"));
         assertEquals("https://127.0.0.1", ask("OPTIONS", relayPath(u.base() + "/a.mp3")).headers.get("access-control-allow-origin"));
+    }
+
+    /** #1: a wrong secret is no better than none. */
+    @Test public void refusesAWrongSecret() throws Exception {
+        Upstream u = upstream(r -> ok("song"), true);
+        String wrong = AudioRelay.SECRET.substring(1) + (AudioRelay.SECRET.startsWith("0") ? "1" : "0");
+        assertEquals(403, ask("GET", "/" + wrong + "/a?u=" + URLEncoder.encode(u.base() + "/a.mp3", "UTF-8")).code());
+        assertEquals(403, ask("GET", "/" + wrong + "/lf/1").code());
+        assertTrue(u.asked.isEmpty());
+    }
+
+    /** #1: the secret only counts as the whole first part of the address. */
+    @Test public void theSecretMustBeTheWholeFirstPart() throws Exception {
+        assertEquals(403, ask("GET", "/" + AudioRelay.SECRET).code());
+        assertEquals(403, ask("GET", "/" + AudioRelay.SECRET + "x/lf/1").code());
+        assertEquals(403, ask("GET", "/x/" + AudioRelay.SECRET + "/lf/1").code());
+        assertEquals(403, ask("OPTIONS", "/a?u=x").code());
+    }
+
+    /** #1: a refusal says nothing a web page could read. */
+    @Test public void aRefusalHasNoCrossSiteHeader() throws Exception {
+        assertNull(ask("GET", "/lf/1").headers.get("access-control-allow-origin"));
+    }
+
+    /** #1: the address the page is given (SoranixNative: relay, phoneMusic) carries the secret. */
+    @Test public void thePagesAddressCarriesTheSecret() throws Exception {
+        assertEquals("http://127.0.0.1:" + port + "/" + AudioRelay.SECRET, AudioRelay.base());
+        assertTrue("128 random bits, as hex", AudioRelay.SECRET.matches("[0-9a-f]{32}"));
     }
 
     /** #6: "bytes=-500" is the last 500 bytes, not the first. */
