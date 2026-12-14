@@ -24,6 +24,10 @@ android {
     // (BuildConfig.VERSION_NAME: the version in code, for the name Soranix asks stations with)
     buildFeatures { buildConfig true }
     buildTypes {
+        // (unit tests' coverage, JaCoCo: createDebugUnitTestCoverageReport; npm run coverage)
+        debug {
+            enableUnitTestCoverage true
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

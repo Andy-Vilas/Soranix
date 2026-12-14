@@ -2,8 +2,9 @@ name: Android tests
 
 # Soranix for Android (mobile/): its tests, and the app built, whenever something it uses
 # changes. The JavaScript tests (mobile/test) need nothing installed; the Java ones (the audio
-# relay and others, mobile/android/app/src/test) run with Gradle. The debug app is kept as an
-# artifact of each run.
+# relay and others, mobile/android/app/src/test) run with Gradle. Coverage of both goes in the
+# run's summary and as a note on its checks (a pull request from a fork can't comment). The
+# debug app and the Java coverage report are kept as artifacts of each run.
 on:
   push:
     paths:
@@ -47,9 +48,11 @@ jobs:
         working-directory: mobile
         run: npm ci
 
-      - name: JavaScript tests
+      - name: JavaScript tests (with coverage)
         working-directory: mobile
-        run: npm test
+        run: |
+          set -o pipefail
+          node --test --experimental-test-coverage --test-coverage-include="web/**" "test/*.test.js" | tee coverage-js.txt
 
       - name: The page and Capacitor into the Android project
         working-directory: mobile
@@ -57,7 +60,18 @@ jobs:
 
       - name: Java tests, and the app built
         working-directory: mobile/android
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+        run: ./gradlew --no-daemon testDebugUnitTest createDebugUnitTestCoverageReport assembleDebug
+
+      - name: Coverage (the run's summary, and a note on the checks)
+        working-directory: mobile
+        run: node coverage-report.js coverage-js.txt android/app/build/reports/coverage/test/debug/report.xml
+
+      - name: Java coverage report
+        uses: actions/upload-artifact@v7
+        with:
+          name: java-coverage
+          path: mobile/android/app/build/reports/coverage/test/debug/
+          retention-days: 14
 
       - name: Java test reports
         if: failure()

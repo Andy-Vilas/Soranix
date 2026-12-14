@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const nodeCrypto = require('crypto');
+const url = require('url');
 
 const ROOT = path.join(__dirname, '..', '..');
 const WEB = path.join(__dirname, '..', 'web');
@@ -118,7 +119,8 @@ function page({ files = {}, http = null, globals = {}, native: own = {}, plugins
     /** the calls of one kind made so far (their argument) */
     called(k) { return calls.filter(c => c[0] === k).map(c => c[1]); },
     /** runs one of mobile/web's files in this page */
-    load(file) { vm.runInContext(fs.readFileSync(path.join(WEB, file), 'utf8'), sandbox, { filename: file }); return this; },
+    // (named by its file address, so coverage counts it: npm run coverage)
+    load(file) { const f = path.join(WEB, file); vm.runInContext(fs.readFileSync(f, 'utf8'), sandbox, { filename: url.pathToFileURL(f).href }); return this; },
     run(code) { return vm.runInContext(code, sandbox); },
   };
 }
