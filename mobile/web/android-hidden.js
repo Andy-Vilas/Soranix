@@ -10,6 +10,7 @@
    page as the Android browser it is (its sign-in refuses the desktop name on Android). */
 (() => {
   const N = () => window.Capacitor?.Plugins?.SoranixNative;
+  const warn = (what, e) => (window.sxWarn ? window.sxWarn(what, e) : console.warn('[sx] ' + what + ':', e?.message || e));   // (android.js)
   const major = (/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1] || '140';
   // Desktop Chrome on this device's own Linux and processor (navigator.platform: "Linux aarch64",
   // "Linux armv8l", "Linux x86_64"), its own Chrome version: a desktop name that agrees with what
@@ -32,7 +33,7 @@
     const v = VIEW[name]; if (!v) return;
     v.shown = on; showing = on ? name : (showing === name ? '' : showing);
     // (the whole page while it's shown; just its player while hidden)
-    N().hiddenExec({ name, code: `document.documentElement.classList.toggle('sx-lean', ${!on})` }).catch(() => {});
+    N().hiddenExec({ name, code: `document.documentElement.classList.toggle('sx-lean', ${!on})` }).catch(e => warn('the ' + name + ' page not made ' + (on ? 'whole' : 'lean'), e));
     await N().hiddenShow({ name, on });
   }
   // until the page has loaded (at most 20 s)
@@ -91,9 +92,9 @@
   })()`;
   // the balance (left and right volumes), for the YouTube Music page too (android-audio.js)
   let mixWant = null;
-  window.sxHiddenMix = (l, r) => { mixWant = [l, r]; if (VIEW.ytm?.bridged) N().hiddenExec({ name: 'ytm', code: `window.__sxEq && window.__sxEq.setMix(${l}, ${r}, 0.02)` }).catch(() => {}); };
+  window.sxHiddenMix = (l, r) => { mixWant = [l, r]; if (VIEW.ytm?.bridged) N().hiddenExec({ name: 'ytm', code: `window.__sxEq && window.__sxEq.setMix(${l}, ${r}, 0.02)` }).catch(e => warn('balance not sent to YouTube Music', e)); };
   // the player's equalizer settings, for the YouTube Music page too
-  window.sxHiddenEq = s => { eqWant = s; if (VIEW.ytm?.bridged) N().hiddenExec({ name: 'ytm', code: `window.__sxEq && window.__sxEq.set(${JSON.stringify(s)})` }).catch(() => {}); };
+  window.sxHiddenEq = s => { eqWant = s; if (VIEW.ytm?.bridged) N().hiddenExec({ name: 'ytm', code: `window.__sxEq && window.__sxEq.set(${JSON.stringify(s)})` }).catch(e => warn('equalizer not sent to YouTube Music', e)); };
   function ytmNav(url) {
     // signed in: Google sends the page back to YouTube Music; behind the player again
     if (ytmLoggingIn && url.startsWith(YTM_URL)) { ytmLoggingIn = false; show('ytm', false); emit('ytm', 'login-done'); }
@@ -227,7 +228,7 @@
   addEventListener('load', () => setTimeout(() => {
     let svc = '', free = false;
     try { svc = JSON.parse(localStorage.getItem('spotamp.service') || '""'); free = JSON.parse(localStorage.getItem('spotamp.spFree') || 'false'); } catch (e) {}
-    if (svc === 'ytm' || ((svc === 'spotify' || !svc) && free)) ytm('find', ['music']).catch(() => {});
+    if (svc === 'ytm' || ((svc === 'spotify' || !svc) && free)) ytm('find', ['music']).catch(e => warn('YouTube Music did not start', e));
   }, 1500));
 
   // the same pages for others (android-node.js: SoundCloud's window, as the desktop's BrowserWindow)
@@ -252,7 +253,7 @@
     show(name, false);
     if (name === 'spw' && spwLoggingIn) { spwLoggingIn = false; spwAsDesktop(true); emit('spw', 'login-cancel'); }
     if (name === 'ytm') ytmLoggingIn = false;
-    for (const cb of NAV_WATCH) try { cb(name, '', true, 'hidden'); } catch (e) {}
+    for (const cb of NAV_WATCH) try { cb(name, '', true, 'hidden'); } catch (e) { warn('a hidden page\'s owner', e); }
     return true;
   };
 })();

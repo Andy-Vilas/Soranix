@@ -9,6 +9,9 @@ window.desktop.services = ['spotify'];
 window.__errs = [];
 addEventListener('error', e => __errs.push(String(e.message) + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
 addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?.message || e.reason)));
+// a failure that's dealt with, but worth knowing about: in the log (logcat: Capacitor/Console)
+// and in the debugger's list, instead of swallowed
+window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); console.warn('[sx] ' + m); __errs.push(m); };
 
 /* The lock screen and the notification: the page tells "media session" what plays (as for
    Windows' and macOS's media controls); on Android that goes to Soranix's playback service
@@ -26,7 +29,7 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
     const key = JSON.stringify(m);
     if (key === last) return;
     last = key;
-    n.nowPlaying(m).catch(() => {});
+    n.nowPlaying(m).catch(e => sxWarn('lock screen not updated', e));
   }
   if (!window.MediaMetadata) window.MediaMetadata = class { constructor(o) { Object.assign(this, o || {}); } };
   const ms = {
@@ -187,7 +190,7 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
     // first start on this phone: the equalizer and playlist show, the library waits (Eject or L)
     if (first && typeof showWin === 'function' && !localStorage.getItem('sx-android-v1')) {
       localStorage.setItem('sx-android-v1', '1');
-      try { showWin('eq', true); showWin('pl', true); showWin('lib', false); } catch (e) {}
+      try { showWin('eq', true); showWin('pl', true); showWin('lib', false); } catch (e) { sxWarn('first start\'s windows', e); }
     }
     first = false;
     grips(); fit();

@@ -13,6 +13,7 @@
 (() => {
   const P = () => window.Capacitor?.Plugins || {};
   const N = () => P().SoranixNative;
+  const warn = (what, e) => (window.sxWarn ? window.sxWarn(what, e) : console.warn('[sx] ' + what + ':', e?.message || e));   // (android.js)
 
   // ---- Buffer, the part they use: bytes (Uint8Array) that also read and write text
   const b64 = (s, url) => { s = String(s); if (url) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; } return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
@@ -82,8 +83,8 @@
   const fileKey = p => 'file:' + String(p).split('/').pop();
   const fs_ = {
     readFileSync(p) { if (!FILES.has(fileKey(p))) { const e = new Error('ENOENT: ' + p); e.code = 'ENOENT'; throw e; } return FILES.get(fileKey(p)); },
-    writeFileSync(p, data) { const k = fileKey(p), v = String(data); FILES.set(k, v); N()?.keep({ name: k, value: v }).catch(() => {}); },
-    rmSync(p) { const k = fileKey(p); FILES.delete(k); N()?.forget({ name: k }).catch(() => {}); },
+    writeFileSync(p, data) { const k = fileKey(p), v = String(data); FILES.set(k, v); N()?.keep({ name: k, value: v }).catch(e => warn('could not keep ' + k.slice(5), e)); },
+    rmSync(p) { const k = fileKey(p); FILES.delete(k); N()?.forget({ name: k }).catch(e => warn('could not forget ' + k.slice(5), e)); },
     existsSync: p => FILES.has(fileKey(p)),
     mkdirSync() {},
   };

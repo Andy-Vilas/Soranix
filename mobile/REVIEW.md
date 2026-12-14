@@ -47,7 +47,7 @@ with the commit that fixed it.
   pieces could pile them up. A small thread pool.
 - [x] **8. The page reloads itself forever** *Fixed: again after 0.3, 1 and 3 s, then no more (PageRetry, 3 tests); a real load starts the count again, the web view's error page doesn't. Android only.* when it fails to load (`MainActivity.onReceivedError`),
   with no pause or limit. Maybe related to the tablet's white screen.
-- [ ] **9. Errors silently swallowed** (about 15 `catch {}` / `.catch(() => {})` in `mobile/web`):
+- [x] **9. Errors silently swallowed** *Fixed where it matters (window.sxWarn: the log and __errs): settings not kept in the keystore, the lock screen not updated, first start's windows, equalizer/balance/lean not reaching YouTube Music, YouTube Music not warming up, a hidden page's owner failing. Left quiet on purpose: audio resume refusals, scripts inside the hidden pages, optional settings. 5 tests. Android only.* (about 15 `catch {}` / `.catch(() => {})` in `mobile/web`):
   failures on a device leave nothing in the log.
 - [x] **10. `versionCode 1` / `versionName "1.0"` never change** *Fixed: Soranix's version from package.json (1.0.347, code 1000347: major × 1,000,000 + minor × 1,000 + patch), checked in the built app. Note: Android won't install a lower code over a higher one. Android only.*: take them from `package.json`.
 - [ ] **11. Spotify and YouTube Music run their real web players in hidden pages**: when those
