@@ -59,10 +59,13 @@ public class IcyTitleTest {
             for (int i = 0; i < 4; i++) {
                 try (Socket s = server.accept()) {
                     BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.ISO_8859_1));
-                    String first = in.readLine(), line, icy = "";
-                    while ((line = in.readLine()) != null && !line.isEmpty()) if (line.toLowerCase().startsWith("icy-metadata:")) icy = line;
+                    String first = in.readLine(), line, icy = "", ua = "";
+                    while ((line = in.readLine()) != null && !line.isEmpty()) {
+                        if (line.toLowerCase().startsWith("icy-metadata:")) icy = line;
+                        if (line.toLowerCase().startsWith("user-agent:")) ua = line.substring(11).trim();
+                    }
                     OutputStream out = s.getOutputStream();
-                    out.write(answer.apply(first.split(" ")[1] + (icy.isEmpty() ? "" : " icy")));
+                    out.write(answer.apply(first.split(" ")[1] + (icy.isEmpty() ? "" : " icy") + " ua=" + ua));
                     out.flush();
                 } catch (Exception e) { return; }
             }
@@ -83,7 +86,7 @@ public class IcyTitleTest {
     }
 
     @Test public void fromAStation() throws Exception {
-        int port = station(asked -> asked.endsWith(" icy") ? icyAnswer(4096, "Nina Simone - Feeling Good") : "HTTP/1.0 400 Bad\r\n\r\n".getBytes());
+        int port = station(asked -> asked.contains(" icy") ? icyAnswer(4096, "Nina Simone - Feeling Good") : "HTTP/1.0 400 Bad\r\n\r\n".getBytes());
         assertEquals("Nina Simone - Feeling Good", IcyTitle.read("http://127.0.0.1:" + port + "/live", 5000));
     }
 
@@ -96,6 +99,14 @@ public class IcyTitleTest {
     @Test public void aStationWithoutTitles() throws Exception {
         int port = station(asked -> "HTTP/1.0 200 OK\r\nContent-Type: audio/mpeg\r\n\r\nsoundsoundsound".getBytes());
         assertEquals("", IcyTitle.read("http://127.0.0.1:" + port + "/live", 5000));
+    }
+
+    /** Some stations (StreamTheWorld's: .977 Smooth Jazz) leave the titles out for Android's own
+     *  name (Dalvik/...): Soranix names itself, as the desktop does. */
+    @Test public void namesItselfAsSoranix() throws Exception {
+        int port = station(asked -> icyAnswer(64, asked.contains("ua=Soranix/") ? "Fourplay - 3rd Degree" : ""));
+        assertEquals("Fourplay - 3rd Degree", IcyTitle.read("http://127.0.0.1:" + port + "/live", 5000));
+        assertTrue(IcyTitle.UA, IcyTitle.UA.matches("Soranix/\\d+\\.\\d+\\.\\d+ \\(https://github\\.com/mixooo/Soranix\\)"));
     }
 
     @Test public void onlyWebAddresses() throws Exception {

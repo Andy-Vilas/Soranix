@@ -19,6 +19,8 @@ import java.util.regex.Pattern;
  * stream a little at a time (its requests, made by Android, wait for the whole answer).
  */
 final class IcyTitle {
+    /** The name it asks with (some stations send no titles to Android's own, Dalvik/...). */
+    static final String UA = "Soranix/" + BuildConfig.VERSION_NAME + " (https://github.com/mixooo/Soranix)";
     private static final Pattern TITLE = Pattern.compile("StreamTitle='(.*?)';", Pattern.DOTALL);
 
     /** The title, or "" (none in this stream, or it couldn't be read in time). */
@@ -32,6 +34,7 @@ final class IcyTitle {
                 c.setConnectTimeout(timeoutMs);
                 c.setReadTimeout(timeoutMs);
                 c.setRequestProperty("Icy-MetaData", "1");
+                c.setRequestProperty("User-Agent", UA);
                 int code = c.getResponseCode();
                 String to = code >= 300 && code < 400 ? c.getHeaderField("Location") : null;
                 if (to != null) { url = new URL(url, to); continue; }

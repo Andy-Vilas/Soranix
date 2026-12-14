@@ -21,6 +21,8 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // (BuildConfig.VERSION_NAME: the version in code, for the name Soranix asks stations with)
+    buildFeatures { buildConfig true }
     buildTypes {
         release {
             minifyEnabled false
