@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
+const source = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'i18n-source-strings.json'), 'utf8'));
 // a top-level function or constant from a file, by its name
 function take(file, re, name, deps = {}) {
   const src = fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -49,4 +50,37 @@ test('the local songs\' server: what can\'t be served (416)', () => {
   assert.equal(byteRange('bytes=-0', 1000), null);
   assert.equal(byteRange('bytes=1000-', 1000), null);
   assert.equal(byteRange('bytes=500-100', 1000), null);
+});
+
+// Spotify's sign-in pop-up (issue #80): a mistake in the developer app ends on a bare page of
+// Spotify's, dark text on the pop-up's dark background, so nobody could read it
+const spotifyLoginProblem = take('main.js', /^function spotifyLoginProblem\(text\) \{[\s\S]*?\n\}/m, 'spotifyLoginProblem');
+const loginProblemText = take('app.js', /^const loginProblemText = [\s\S]*?\n\};/m, 'loginProblemText');
+
+test('Spotify sign-in: a Redirect URI that does not match the one Soranix sends', () => {
+  assert.equal(spotifyLoginProblem('redirect_uri: Not matching configuration'), 'redirect');
+  assert.equal(spotifyLoginProblem('INVALID_CLIENT: Invalid redirect URI'), 'redirect');
+  assert.equal(spotifyLoginProblem('  INVALID_CLIENT: Insecure redirect URI\n'), 'redirect');
+});
+
+test('Spotify sign-in: a Client ID Spotify does not know', () => {
+  assert.equal(spotifyLoginProblem('INVALID_CLIENT: Invalid client'), 'client');
+  assert.equal(spotifyLoginProblem('INVALID_CLIENT: Failed to get client'), 'client');
+});
+
+test('Spotify sign-in: its real pages are left alone', () => {
+  assert.equal(spotifyLoginProblem(''), null);
+  assert.equal(spotifyLoginProblem(undefined), null);
+  assert.equal(spotifyLoginProblem('Log in to Spotify\nEmail or username\nPassword\nLog In\nDon\'t have an account? Sign up for Spotify'), null);
+  assert.equal(spotifyLoginProblem('Soranix would like to: View your Spotify account data ... You can remove this access at any time ... Agree Cancel'), null);
+  // a long page that happens to name the redirect (help text): not the bare error page
+  assert.equal(spotifyLoginProblem('Help: redirect URI '.repeat(40)), null);
+});
+
+test('Spotify sign-in: what the library window says for each problem', () => {
+  assert.match(loginProblemText('redirect'), /http:\/\/127\.0\.0\.1:8888\//, 'the exact address, with the / at the end');
+  assert.match(loginProblemText('client'), /Client ID/);
+  for (const k of ['redirect', 'client']) {
+    assert.ok(source.includes(loginProblemText(k)), `"${k}" is in the strings to translate`);
+  }
 });
