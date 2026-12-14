@@ -3524,8 +3524,9 @@ function renderNowInfo() {
   $('#np-art').title = t?.album?.name || '';
 }
 function setupNowPlaying() {
-  // it was open: open it again (after switching between Spotify and YouTube Music, or a restart)
-  if (LS.get('shown', {}).lyr) { winEl('lyr').classList.add('hidden'); setTimeout(() => toggleLyrics(true), 0); }
+  // it was open: open it again (after switching between Spotify and YouTube Music, or a restart),
+  // once the monitors are known, like the queue, visualizer and EQ
+  if (LS.get('shown', {}).lyr) { winEl('lyr').classList.add('hidden'); Promise.race([S.displaysReady, sleep(1500)]).then(() => toggleLyrics(true)); }
   $('#np-cover').onclick = () => npToggle('cover');
   $('#np-lyr').onclick = () => npToggle('lyrics');
   $('#np-video').onclick = () => npToggle('video');
@@ -5256,8 +5257,9 @@ function setupMilkdrop() {
     const fs = [...(e.dataTransfer?.files || [])].filter(f => /\.(json|milk)$/i.test(f.name)); if (!fs.length) return;
     e.preventDefault(); e.stopPropagation(); mdAddFiles(fs);
   }, true);
-  // it was open: open it again (after switching between Spotify and YouTube Music, or a restart)
-  if (LS.get('shown', {}).md) { winEl('md').classList.add('hidden'); setTimeout(() => toggleMilkdrop(true), 0); }
+  // it was open: open it again (after switching between Spotify and YouTube Music, or a restart),
+  // once the monitors are known, like the queue, visualizer and EQ
+  if (LS.get('shown', {}).md) { winEl('md').classList.add('hidden'); Promise.race([S.displaysReady, sleep(1500)]).then(() => toggleMilkdrop(true)); }
   $('#md-prev').onclick = () => mdPreset(MD.idx - 1);
   $('#md-next').onclick = () => mdPreset(MD.idx + 1);
   $('#md-rand').onclick = () => mdPreset(Math.floor(Math.random() * MD.names.length));
