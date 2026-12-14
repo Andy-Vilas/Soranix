@@ -49,20 +49,22 @@ const rbRoute = (fn, args) => (fn in RB_LOCAL ? Promise.resolve().then(() => RB_
 
 /* ---------- the song on air ----------
    Asked every 20 seconds while a station plays (radio-main.js reads it from the stream itself),
-   and shown as the song: title and artist, the station as its album. */
+   and shown as the song: title and artist, the station as its album. TuneIn's live stations too
+   (tunein-main.js: the same reading, or TuneIn's show on air: kind 'show', no "ON AIR" message). */
+const onAirSvc = () => YT.svc === 'rb' || (YT.svc === 'ti' && !!SCP.meta?.live);
 const RB = { np: null, npAt: 0, busy: false };
 async function rbPollNow() {
   const a = SCP.a, id = SCP.id;
-  if (!YT.on || YT.svc !== 'rb' || !id || !a || a.paused || RB.busy) return;
+  if (!YT.on || !onAirSvc() || !id || !a || a.paused || RB.busy) return;
   RB.busy = true; RB.npAt = Date.now();
   try {
-    const v = await rbApi('nowPlaying', id).catch(() => null);
+    const v = await webCall(YT.svc, 'nowPlaying', id).catch(() => null);
     if (SCP.id !== id) return;
     const was = RB.np ? RB.np.artist + '|' + RB.np.title : '', now = v ? v.artist + '|' + v.title : '';
     RB.np = v ? { ...v, id } : null;
     if (was !== now) {
       S.player?.getCurrentState().then(s => { if (s) { onState(s); renderNowInfo(); } }).catch(() => {});
-      if (v) showMsg(`ON AIR: ${(v.artist ? v.artist + ' - ' : '') + v.title}`.toUpperCase(), 3000);
+      if (v && v.kind !== 'show') showMsg(`ON AIR: ${(v.artist ? v.artist + ' - ' : '') + v.title}`.toUpperCase(), 3000);
     }
   } finally { RB.busy = false; }
 }
