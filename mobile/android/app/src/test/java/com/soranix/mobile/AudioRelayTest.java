@@ -251,10 +251,10 @@ public class AudioRelayTest {
         assertArrayEquals(new long[]{900, 999}, AudioRelay.byteRange("bytes=900-5000", 1000));
     }
 
-    // ---------------------------------------------------------------- known bugs (mobile/REVIEW.md)
+    // ---------------------------------------------------------------- bugs found in a review
     // Each was written before its fix, failing (@Ignore until then); the fix took the @Ignore away.
 
-    /** #1: any app on the phone, or a web page, may use the relay: it must need its secret. */
+    /** The secret: any app on the phone, or a web page, may use the relay: it must need its secret. */
     @Test public void refusesRelayingWithoutTheSecret() throws Exception {
         Upstream u = upstream(r -> ok("song"), true);
         Answer a = ask("GET", "/a?u=" + URLEncoder.encode(u.base() + "/a.mp3", "UTF-8"));
@@ -262,20 +262,20 @@ public class AudioRelayTest {
         assertTrue("nothing was asked of the server", u.asked.isEmpty());
     }
 
-    /** #1: the phone's music, to anyone who asks (/lf/1, /lf/2...): it must need the secret too. */
+    /** The secret: the phone's music, to anyone who asks (/lf/1, /lf/2...): it must need the secret too. */
     @Test public void refusesPhoneMusicWithoutTheSecret() throws Exception {
         assertEquals(403, ask("GET", "/lf/1").code());
         assertEquals(403, ask("GET", "/lf-art/1").code());
     }
 
-    /** #1: any web page may read what the relay answers (Access-Control-Allow-Origin: *). */
+    /** The secret: any web page may read what the relay answers (Access-Control-Allow-Origin: *). */
     @Test public void onlySoranixsPageMayReadTheAnswers() throws Exception {
         Upstream u = upstream(r -> ok("song"), true);
         assertEquals("https://127.0.0.1", ask("GET", relayPath(u.base() + "/a.mp3")).headers.get("access-control-allow-origin"));
         assertEquals("https://127.0.0.1", ask("OPTIONS", relayPath(u.base() + "/a.mp3")).headers.get("access-control-allow-origin"));
     }
 
-    /** #1: a wrong secret is no better than none. */
+    /** The secret: a wrong secret is no better than none. */
     @Test public void refusesAWrongSecret() throws Exception {
         Upstream u = upstream(r -> ok("song"), true);
         String wrong = AudioRelay.SECRET.substring(1) + (AudioRelay.SECRET.startsWith("0") ? "1" : "0");
@@ -284,7 +284,7 @@ public class AudioRelayTest {
         assertTrue(u.asked.isEmpty());
     }
 
-    /** #1: the secret only counts as the whole first part of the address. */
+    /** The secret: the secret only counts as the whole first part of the address. */
     @Test public void theSecretMustBeTheWholeFirstPart() throws Exception {
         assertEquals(403, ask("GET", "/" + AudioRelay.SECRET).code());
         assertEquals(403, ask("GET", "/" + AudioRelay.SECRET + "x/lf/1").code());
@@ -292,18 +292,18 @@ public class AudioRelayTest {
         assertEquals(403, ask("OPTIONS", "/a?u=x").code());
     }
 
-    /** #1: a refusal says nothing a web page could read. */
+    /** The secret: a refusal says nothing a web page could read. */
     @Test public void aRefusalHasNoCrossSiteHeader() throws Exception {
         assertNull(ask("GET", "/lf/1").headers.get("access-control-allow-origin"));
     }
 
-    /** #1: the address the page is given (SoranixNative: relay, phoneMusic) carries the secret. */
+    /** The secret: the address the page is given (SoranixNative: relay, phoneMusic) carries the secret. */
     @Test public void thePagesAddressCarriesTheSecret() throws Exception {
         assertEquals("http://127.0.0.1:" + port + "/" + AudioRelay.SECRET, AudioRelay.base());
         assertTrue("128 random bits, as hex", AudioRelay.SECRET.matches("[0-9a-f]{32}"));
     }
 
-    /** #3: a public server (a radio station's) may not send the relay into the phone or the home
+    /** Redirects: a public server (a radio station's) may not send the relay into the phone or the home
      *  network. (Here "localhost" stands for a public server, 127.0.0.1 for the home network.) */
     @Test public void refusesARedirectFromAPublicServerIntoThePrivateNetwork() throws Exception {
         AudioRelay.isPrivateHost = h -> !h.equals("localhost");
@@ -315,7 +315,7 @@ public class AudioRelayTest {
         assertTrue("the home network was never asked", router.asked.isEmpty());
     }
 
-    /** #3: from one public server to another (radio stations do): still followed. */
+    /** Redirects: from one public server to another (radio stations do): still followed. */
     @Test public void followsARedirectFromAPublicServerToAnotherPublicOne() throws Exception {
         AudioRelay.isPrivateHost = h -> false;
         Upstream cdn = upstream(r -> ok("the-stream"), false);
@@ -323,10 +323,10 @@ public class AudioRelayTest {
         assertEquals("the-stream", ask("GET", relayPath(station.base() + "/listen")).body);
     }
 
-    /** #3: your own server at home may send the relay elsewhere at home (the test above,
+    /** Redirects: your own server at home may send the relay elsewhere at home (the test above,
      *  followsRedirects, is that: from 127.0.0.1 to 127.0.0.1). */
 
-    /** #3: which addresses are this phone's or a private network's (no name lookups for these). */
+    /** Redirects: which addresses are this phone's or a private network's (no name lookups for these). */
     @Test public void privateAddresses() {
         for (String h : new String[]{"127.0.0.1", "10.0.0.5", "172.16.3.4", "192.168.1.20", "169.254.10.1", "100.64.0.1", "0.0.0.0", "::1", "fd12:3456::1", "fe80::1"})
             assertTrue(h, AudioRelay.privateHost(h));
@@ -334,12 +334,12 @@ public class AudioRelayTest {
             assertFalse(h, AudioRelay.privateHost(h));
     }
 
-    /** #3: a name that can't be looked up counts as private (refused, not guessed at). */
+    /** Redirects: a name that can't be looked up counts as private (refused, not guessed at). */
     @Test public void anUnknownNameCountsAsPrivate() {
         assertTrue(AudioRelay.privateHost("no-such-host.invalid"));
     }
 
-    /** #7: connections that send nothing (or too many at once) can't tie up the relay without
+    /** Connections: connections that send nothing (or too many at once) can't tie up the relay without
      *  end: past its limit it says it's busy, and once they're gone it answers again. */
     @Test public void tooManyConnectionsAtOnceAreToldItsBusy() throws Exception {
         Upstream u = upstream(r -> ok("song"), true);
@@ -356,7 +356,7 @@ public class AudioRelayTest {
         assertEquals("answers again once they've gone", 200, a.code());
     }
 
-    /** #7: a connection that asks for nothing is let go after a few seconds, not kept 30. */
+    /** Connections: a connection that asks for nothing is let go after a few seconds, not kept 30. */
     @Test public void aConnectionThatAsksNothingIsLetGo() throws Exception {
         try (Socket s = new Socket("127.0.0.1", port)) {
             s.setSoTimeout(AudioRelay.REQUEST_WAIT_MS + 3000);
@@ -367,7 +367,7 @@ public class AudioRelayTest {
         }
     }
 
-    /** #7: the relay never runs more than its limit of connections at once. */
+    /** Connections: the relay never runs more than its limit of connections at once. */
     @Test public void neverMoreThanItsLimitOfThreads() throws Exception {
         List<Socket> idle = new ArrayList<>();
         try {
@@ -381,17 +381,17 @@ public class AudioRelayTest {
         }
     }
 
-    /** #6: "bytes=-500" is the last 500 bytes, not the first. */
+    /** Seeking: "bytes=-500" is the last 500 bytes, not the first. */
     @Test public void rangeOfTheLastBytes() {
         assertArrayEquals(new long[]{500, 999}, AudioRelay.byteRange("bytes=-500", 1000));
     }
 
-    /** #6: more of the end than the file has: the whole file. */
+    /** Seeking: more of the end than the file has: the whole file. */
     @Test public void rangeOfMoreLastBytesThanTheFileHas() {
         assertArrayEquals(new long[]{0, 999}, AudioRelay.byteRange("bytes=-5000", 1000));
     }
 
-    /** #6: nonsense, or a range that ends before it starts: can't be served (not a broken answer). */
+    /** Seeking: nonsense, or a range that ends before it starts: can't be served (not a broken answer). */
     @Test public void rangesThatMakeNoSense() {
         assertNull(AudioRelay.byteRange("bytes=abc-", 1000));
         assertNull(AudioRelay.byteRange("bytes=500-100", 1000));
@@ -400,7 +400,7 @@ public class AudioRelayTest {
         assertNull(AudioRelay.byteRange("bytes=1000-", 1000));
     }
 
-    /** #6: a range starting past the end can't be served (416), not a negative length. */
+    /** Seeking: a range starting past the end can't be served (416), not a negative length. */
     @Test public void rangePastTheEndCantBeServed() {
         assertNull(AudioRelay.byteRange("bytes=2000-", 1000));
     }

@@ -23,7 +23,7 @@ test('every script and style the page names is in the app', () => {
   assert.deepEqual(missing, []);
 });
 
-// (REVIEW.md #16: it was left out, and Plex's library couldn't work on Android)
+// (it was once left out, and Plex's library couldn't work on Android)
 test('Plex\'s page (plex.js) is in the app', () => {
   assert.ok(fs.existsSync(path.join(OUT, 'plex.js')));
 });
@@ -72,7 +72,7 @@ test('Android\'s pieces load before the page\'s own scripts they stand in for', 
   assert.ok(at('radio.js') < at('android-radio.js'), 'android-radio.js after radio.js');
 });
 
-// (REVIEW.md #2: it was on for every build, so anyone with the phone on USB could read the page
+// (it was once on for every build, so anyone with the phone on USB could read the page
 //  and its sign-ins. Left unset, Capacitor turns it on for debug builds only.)
 test('the page can only be debugged in debug builds, not in the app people install', () => {
   const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'capacitor.config.json'), 'utf8'));

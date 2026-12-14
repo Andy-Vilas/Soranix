@@ -1,4 +1,4 @@
-// (REVIEW.md #9) Failures the Android pieces deal with, but that are worth knowing about, aren't
+// Failures the Android pieces deal with, but that are worth knowing about, aren't
 // swallowed: they go to the log and the debugger's list (window.sxWarn, android.js).
 const test = require('node:test');
 const assert = require('node:assert/strict');

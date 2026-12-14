@@ -1,6 +1,6 @@
 // android.js, the parts that need no page layout: the lock screen and notification (what plays,
 // and their buttons), and Settings > Startup sound. (Its touch handling, Back and the stacked
-// windows need a real DOM: see mobile/REVIEW.md.)
+// windows: android-touch.test.js and android-layout.test.js.)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { page } = require('./harness');
