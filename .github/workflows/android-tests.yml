@@ -51,6 +51,15 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle   # (Gradle's downloads kept between runs)
+
+      # Robolectric's Android (android-all, ~150 MB a version), downloaded from Maven Central on
+      # first use: kept between runs, so a run seldom depends on that download
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('mobile/android/app/build.gradle') }}
+          restore-keys: robolectric-
 
       - name: Install (Capacitor)
         working-directory: mobile
@@ -70,7 +79,17 @@ jobs:
 
       - name: Java tests, and the app built
         working-directory: mobile/android
-        run: ./gradlew --no-daemon testDebugUnitTest createDebugUnitTestCoverageReport assembleDebug
+        # (once more if Robolectric's download from Maven Central failed, and only then: a test
+        #  that fails is never run again)
+        run: |
+          set -o pipefail
+          run() { ./gradlew --no-daemon testDebugUnitTest createDebugUnitTestCoverageReport assembleDebug 2>&1 | tee gradle.log; }
+          if ! run; then
+            grep -q 'MavenArtifactFetcher' gradle.log || exit 1
+            echo "::warning title=Robolectric's download::Android's classes couldn't be downloaded from Maven Central; trying once more"
+            sleep 20
+            run
+          fi
 
       # The total, and the patch: the lines this change added or changed (since the pull
       # request's base, or the push's previous commit), at least 80% of them run by a test
