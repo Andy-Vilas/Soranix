@@ -4,7 +4,6 @@ import static org.junit.Assert.*;
 
 import org.junit.After;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 
 import java.io.BufferedReader;
@@ -252,7 +251,7 @@ public class AudioRelayTest {
     }
 
     // ---------------------------------------------------------------- known bugs (mobile/REVIEW.md)
-    // Each fails today, and is ignored (@Ignore) until its fix: the fix takes the @Ignore away.
+    // Each was written before its fix, failing (@Ignore until then); the fix took the @Ignore away.
 
     /** #1: any app on the phone, or a web page, may use the relay: it must need its secret. */
     @Test public void refusesRelayingWithoutTheSecret() throws Exception {
@@ -304,13 +303,25 @@ public class AudioRelayTest {
     }
 
     /** #6: "bytes=-500" is the last 500 bytes, not the first. */
-    @Ignore("REVIEW.md #6: a range from the end is read from the start")
     @Test public void rangeOfTheLastBytes() {
         assertArrayEquals(new long[]{500, 999}, AudioRelay.byteRange("bytes=-500", 1000));
     }
 
+    /** #6: more of the end than the file has: the whole file. */
+    @Test public void rangeOfMoreLastBytesThanTheFileHas() {
+        assertArrayEquals(new long[]{0, 999}, AudioRelay.byteRange("bytes=-5000", 1000));
+    }
+
+    /** #6: nonsense, or a range that ends before it starts: can't be served (not a broken answer). */
+    @Test public void rangesThatMakeNoSense() {
+        assertNull(AudioRelay.byteRange("bytes=abc-", 1000));
+        assertNull(AudioRelay.byteRange("bytes=500-100", 1000));
+        assertNull(AudioRelay.byteRange("bytes=-0", 1000));
+        assertNull(AudioRelay.byteRange("bytes=5", 1000));
+        assertNull(AudioRelay.byteRange("bytes=1000-", 1000));
+    }
+
     /** #6: a range starting past the end can't be served (416), not a negative length. */
-    @Ignore("REVIEW.md #6: a range past the end gives a negative length")
     @Test public void rangePastTheEndCantBeServed() {
         assertNull(AudioRelay.byteRange("bytes=2000-", 1000));
     }

@@ -63,16 +63,27 @@ final class AudioRelay {
         return server.getLocalPort();
     }
 
-    /** The bytes a Range header asks for ("bytes=from-to", "bytes=from-"), of a file of size
-     *  bytes: { from, to }, both counted from 0; the whole file without one. */
+    /** The bytes a Range header asks for ("bytes=from-to", "bytes=from-", "bytes=-last"), of a
+     *  file of size bytes: { from, to }, both counted from 0; the whole file without one; null if
+     *  it can't be served (past the end, or not a range this understands): 416. */
     static long[] byteRange(String range, long size) {
-        long from = 0, to = size - 1;
-        if (range != null && range.startsWith("bytes=")) {
-            String[] r = range.substring(6).split("-", 2);
-            if (!r[0].isEmpty()) from = Long.parseLong(r[0].trim());
-            if (r.length > 1 && !r[1].trim().isEmpty()) to = Math.min(size - 1, Long.parseLong(r[1].trim()));
+        if (range == null || !range.startsWith("bytes=")) return new long[]{0, size - 1};
+        String[] r = range.substring(6).split("-", 2);
+        if (r.length < 2) return null;
+        String a = r[0].trim(), b = r[1].trim();
+        try {
+            if (a.isEmpty()) {
+                // the last b bytes
+                long last = Long.parseLong(b);
+                if (last <= 0 || size == 0) return null;
+                return new long[]{Math.max(0, size - last), size - 1};
+            }
+            long from = Long.parseLong(a), to = b.isEmpty() ? size - 1 : Math.min(size - 1, Long.parseLong(b));
+            if (from < 0 || from >= size || to < from) return null;
+            return new long[]{from, to};
+        } catch (NumberFormatException e) {
+            return null;
         }
-        return new long[]{from, to};
     }
 
     static boolean allowed(URL u) {
@@ -117,6 +128,11 @@ final class AudioRelay {
             long size = fd.getLength() >= 0 ? fd.getLength() : fd.getParcelFileDescriptor().getStatSize();
             boolean partial = range != null && range.startsWith("bytes=");
             long[] fromTo = byteRange(partial ? range : null, size);
+            if (fromTo == null) {
+                out.write(("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */" + size + "\r\nAccess-Control-Allow-Origin: " + ORIGIN
+                        + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+                return;
+            }
             long from = fromTo[0], to = fromTo[1];
             String type = cr.getType(uri);
             StringBuilder h = new StringBuilder();
