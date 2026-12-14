@@ -70,7 +70,7 @@ Known bugs have tests already, marked to be skipped (`@Ignore`, `todo`) until th
   Premium's meter, quiet moments), `android-hidden.js` (the hidden YouTube Music and Spotify
   pages: bridge, sign-ins, Back, words passed as data not code), `android-local.js`,
   `android-pandora.js`, `android-skins.js`, and `android.js`'s lock screen and startup sound.
-- [ ] **17. Tests for `android.js`'s touch and layout** (Back, long-press, one tap to play, the
+- [x] **17. Tests for `android.js`'s touch and layout** *Done without jsdom: test/mini-dom.js, a small stand-in DOM; test/android-touch.test.js (19: Back's order, long-press, one tap to play, Pandora's one-tap stations, the library's sections and ◀), test/android-layout.test.js (12). Checked they catch breakage: 4 deliberate breaks, 6 failures.* (Back, long-press, one tap to play, the
   stacked windows): they need a real page (jsdom, a development-only package); not added yet.
 - [x] **14. Java unit tests for `AudioRelay`**: allowed addresses, relaying, seeking, redirects;
   tests waiting for #1 and #6. #3's test comes with its fix (it needs a way to tell a test server

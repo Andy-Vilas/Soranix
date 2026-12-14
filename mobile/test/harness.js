@@ -56,7 +56,7 @@ function fakeIndexedDB() {
 // (long waits, the page's ten-minute idle timers say, don't keep a test run open)
 const timeout = (f, ms, ...a) => { const t = setTimeout(f, ms, ...a); if (ms >= 60000) t.unref(); return t; };
 
-function page({ files = {}, http = null, globals = {}, native: own = {} } = {}) {
+function page({ files = {}, http = null, globals = {}, native: own = {}, plugins = {} } = {}) {
   const listeners = {};                   // SoranixNative.addListener: event -> callbacks
   const winEvents = {};                   // window.addEventListener: type -> callbacks
   const calls = [];                       // what the page asked of the Java side, in order
@@ -93,7 +93,7 @@ function page({ files = {}, http = null, globals = {}, native: own = {} } = {}) 
     removeEventListener: (type, fn) => { winEvents[type] = (winEvents[type] || []).filter(f => f !== fn); },
     localStorage: (() => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; })(),
     crypto: nodeCrypto.webcrypto, navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 16) Chrome/140.0.0.0 Mobile Safari/537.36' },
-    Capacitor: { Plugins: { SoranixNative: native, CapacitorHttp: capacitorHttp } },
+    Capacitor: { Plugins: { SoranixNative: native, CapacitorHttp: capacitorHttp, ...plugins } },
     async fetch(name) {
       const n = decodeURIComponent(String(name));
       const body = n in files ? files[n] : fs.readFileSync(path.join(ROOT, n));
@@ -113,6 +113,8 @@ function page({ files = {}, http = null, globals = {}, native: own = {} } = {}) 
     fireWhere(type, word, ev = {}) { for (const fn of winEvents[type] || []) if (String(fn).includes(word)) fn(ev); },
     /** an event from the Java side (hiddenNav, media...) to the page's listeners */
     async emit(event, data) { for (const cb of listeners[event] || []) await cb(data); },
+    /** the page's own listeners for an event (a stand-in DOM runs them first: they're capturing) */
+    listeners(type) { return [...(winEvents[type] || [])]; },
     /** the calls of one kind made so far (their argument) */
     called(k) { return calls.filter(c => c[0] === k).map(c => c[1]); },
     /** runs one of mobile/web's files in this page */
