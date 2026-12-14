@@ -23,6 +23,20 @@ android {
     }
     // (BuildConfig.VERSION_NAME: the version in code, for the name Soranix asks stations with)
     buildFeatures { buildConfig true }
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            all {
+                jvmArgs '-Xmx2g'
+                // (coverage of the Robolectric tests too: Robolectric loads the app's classes
+                //  itself, which JaCoCo leaves out unless told to count them)
+                jacoco {
+                    includeNoLocationClasses = true
+                    excludes = ['jdk.internal.*']
+                }
+            }
+        }
+    }
     buildTypes {
         // (unit tests' coverage, JaCoCo: createDebugUnitTestCoverageReport; npm run coverage)
         debug {
@@ -52,6 +66,9 @@ dependencies {
     implementation "androidx.webkit:webkit:$androidxWebkitVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
+    // (unit tests of the parts that use Android itself, run with Android's classes on the computer)
+    testImplementation "org.robolectric:robolectric:4.14.1"
+    testImplementation "androidx.test:core:1.6.1"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
@@ -67,3 +84,4 @@ try {
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
 }
+
