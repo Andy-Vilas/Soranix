@@ -14,6 +14,27 @@ function rbAgain() {
   return true;
 }
 
+// opens an HLS station with hls.js: true once its list is read, false if that can't be done
+async function rbHls(a, url, id) {
+  await loadHlsJs().catch(() => {});
+  if (!window.Hls?.isSupported?.() || SCP.id !== String(id)) return false;
+  const h = SCP.hls = new Hls({ enableWorker: false });
+  const ok = await new Promise(done => {
+    const late = setTimeout(() => done(false), 10000);
+    h.on(Hls.Events.MANIFEST_PARSED, () => { clearTimeout(late); done(true); });
+    h.on(Hls.Events.ERROR, (_e, d) => {
+      if (!d.fatal) return;
+      clearTimeout(late); done(false);
+      // (it was playing: opened again, or the next one)
+      if (SCP.hls === h && h.rbPlays && !rbAgain()) { SCP.err = d.details || 'stream failed'; SCP.ended = true; }
+    });
+    h.loadSource(url); h.attachMedia(a);
+  });
+  if (ok && SCP.hls === h) { h.rbPlays = true; return true; }
+  h.destroy(); if (SCP.hls === h) SCP.hls = null;
+  return false;
+}
+
 const RB_LOCAL = {
   ...SC_LOCAL,
   async hello() {
@@ -27,18 +48,11 @@ const RB_LOCAL = {
     // asked as a cross-site read, so the equalizer gets the sound and not silence (main.js allows
     // it for every station)
     a.crossOrigin = 'anonymous';
-    if (s.hls && window.Hls?.isSupported?.()) {
-      const h = new Hls({ enableWorker: false });
-      h.loadSource(s.url);
-      h.attachMedia(a);
-      SCP.hls = h;
-      await new Promise((res, rej) => {
-        h.once(Hls.Events.MANIFEST_PARSED, res);
-        h.once(Hls.Events.ERROR, (_e, d) => { if (d.fatal) rej(new Error('Could not load HLS radio stream')); });
-      });
-    } else {
-      a.src = s.url;
-    }
+    // an HLS station: with hls.js (the browser's own HLS can't read some, like KQED's); one that
+    // doesn't let another page read it plays the browser's own way
+    const viaHls = s.hls && await rbHls(a, s.url, id);
+    if (SCP.id !== String(id)) return true;   // (another station was picked meanwhile)
+    if (!viaHls) a.src = s.url;
     await a.play().catch(e => { if (!/interrupted|aborted/i.test(e.message)) throw e; });
     rbStarted();
     return true;
