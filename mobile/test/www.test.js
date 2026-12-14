@@ -71,3 +71,10 @@ test('Android\'s pieces load before the page\'s own scripts they stand in for', 
   assert.ok(at('app.js') < at('android-audio.js'), 'android-audio.js after app.js (it replaces app.js\'s versions)');
   assert.ok(at('radio.js') < at('android-radio.js'), 'android-radio.js after radio.js');
 });
+
+// (REVIEW.md #2: it was on for every build, so anyone with the phone on USB could read the page
+//  and its sign-ins. Left unset, Capacitor turns it on for debug builds only.)
+test('the page can only be debugged in debug builds, not in the app people install', () => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'capacitor.config.json'), 'utf8'));
+  assert.notEqual(cfg.android?.webContentsDebuggingEnabled, true);
+});

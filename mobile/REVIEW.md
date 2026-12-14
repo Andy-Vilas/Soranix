@@ -28,7 +28,7 @@ with the commit that fixed it.
     either, but matters less: programs on a computer can read your music folders anyway, and its
     answers carry no `Access-Control-Allow-Origin`, so web pages can't read them. A website could
     still find out Soranix is running. A secret there too would be cheap tidying, not urgent.
-- [ ] **2. Remote debugging is always on** (`webContentsDebuggingEnabled: true` in
+- [x] **2. Remote debugging is always on** *Fixed: left to Capacitor, on in debug builds only; a test keeps it so. Android only (the desktop's debugger needs SORANIX_DEBUG=1).* (`webContentsDebuggingEnabled: true` in
   `capacitor.config.json`). Anyone with the phone on USB can read the page and its sign-ins
   (Spotify, YouTube Music, Plex...). Should be for debug builds only.
 - [ ] **3. The relay follows any redirect.** An allowed address (a radio station's) can send it on
