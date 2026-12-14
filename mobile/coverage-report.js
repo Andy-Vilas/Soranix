@@ -88,6 +88,11 @@ for (const [kind, title] of [['js', 'JavaScript (mobile/web)'], ['java', 'Java (
   out.push(`| **all** | **${pct(h, a)}** | | |`, '');
 }
 console.log(out.join('\n'));
+// (for a later job's name in the checks list: GitHub Actions' outputs)
+if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, [
+  `js=${pct(jsHit, jsAll)}`, `java=${pct(javaHit, javaAll)}`,
+  `patch=${patch && patch.all ? pct(patch.hit, patch.all) : '-'}`, `patch_lines=${patch ? `${patch.hit} of ${patch.all}` : ''}`,
+].join('\n') + '\n');
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, out.join('\n') + '\n');
 const short = patch && patch.all && MIN && 100 * patch.hit / patch.all < MIN;
 if (process.env.GITHUB_ACTIONS) console.log(`::${short ? 'error' : 'notice'} title=Android test coverage::${line}${short ? ` (at least ${MIN}% wanted)` : ''}`);

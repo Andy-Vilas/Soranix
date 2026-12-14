@@ -33,6 +33,11 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      js: ${{ steps.coverage.outputs.js }}
+      java: ${{ steps.coverage.outputs.java }}
+      patch: ${{ steps.coverage.outputs.patch }}
+      patch_lines: ${{ steps.coverage.outputs.patch_lines }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -70,6 +75,7 @@ jobs:
       # The total, and the patch: the lines this change added or changed (since the pull
       # request's base, or the push's previous commit), at least 80% of them run by a test
       - name: Coverage (total and patch; the run's summary and a note on the checks)
+        id: coverage
         working-directory: mobile
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -77,7 +83,7 @@ jobs:
           if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             BASE=$(git merge-base HEAD origin/main 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -1)
           fi
-          node coverage-report.js --lcov lcov.info --jacoco android/app/build/reports/coverage/test/debug/report.xml --base "$BASE" --min-patch 80
+          node coverage-report.js --lcov lcov.info --jacoco android/app/build/reports/coverage/test/debug/report.xml --base "$BASE"
 
       - name: Java coverage report
         uses: actions/upload-artifact@v7
@@ -99,3 +105,23 @@ jobs:
           name: soranix-android-debug
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
+
+  # The coverage as a check of its own, its numbers in its name (what shows in a pull request's
+  # checks list: a pull request from a fork can't comment or write checks' text); it fails when
+  # less than 80% of the changed lines are run by a test
+  coverage:
+    needs: test
+    if: ${{ needs.test.outputs.js != '' }}
+    name: "Coverage: JavaScript ${{ needs.test.outputs.js }}% · Java ${{ needs.test.outputs.java }}% · patch ${{ needs.test.outputs.patch }}%"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Patch at least 80% run by a test
+        env:
+          PATCH: ${{ needs.test.outputs.patch }}
+          LINES: ${{ needs.test.outputs.patch_lines }}
+        run: |
+          echo "Patch: $PATCH% ($LINES changed lines run by a test); the lines not run are listed in the Android tests run's summary."
+          if [ "$PATCH" != "-" ] && awk "BEGIN { exit !($PATCH < 80) }"; then
+            echo "::error title=Patch coverage::$PATCH% of the changed lines run by a test, under 80%"
+            exit 1
+          fi
