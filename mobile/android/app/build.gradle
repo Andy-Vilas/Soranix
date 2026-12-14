@@ -1,5 +1,10 @@
 apply plugin: 'com.android.application'
 
+// The app's version: Soranix's own (its package.json, e.g. 1.0.347), the same as the desktop's.
+// Android's version code must grow with each release: 1.0.347 -> 1000347.
+def soranixVersion = new groovy.json.JsonSlurper().parse(file('../../../package.json')).version
+def soranixCode = { v -> def (a, b, c) = v.tokenize('.').collect { it.replaceAll(/\D.*$/, '') as int }; a * 1000000 + b * 1000 + c }
+
 android {
     namespace "com.soranix.mobile"
     compileSdk rootProject.ext.compileSdkVersion
@@ -7,8 +12,8 @@ android {
         applicationId "com.soranix.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode soranixCode(soranixVersion)
+        versionName soranixVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

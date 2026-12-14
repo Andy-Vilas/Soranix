@@ -49,7 +49,7 @@ with the commit that fixed it.
   with no pause or limit. Maybe related to the tablet's white screen.
 - [ ] **9. Errors silently swallowed** (about 15 `catch {}` / `.catch(() => {})` in `mobile/web`):
   failures on a device leave nothing in the log.
-- [ ] **10. `versionCode 1` / `versionName "1.0"` never change**: take them from `package.json`.
+- [x] **10. `versionCode 1` / `versionName "1.0"` never change** *Fixed: Soranix's version from package.json (1.0.347, code 1000347: major × 1,000,000 + minor × 1,000 + patch), checked in the built app. Note: Android won't install a lower code over a higher one. Android only.*: take them from `package.json`.
 - [ ] **11. Spotify and YouTube Music run their real web players in hidden pages**: when those
   sites change, it breaks quietly. Something should notice and say so.
 
