@@ -15,3 +15,4 @@ helpers/voice-mac
 *.log
 .env
 .claude/
+lcov.info
