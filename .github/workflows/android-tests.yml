@@ -2,7 +2,8 @@ name: Android tests
 
 # Soranix for Android (mobile/): its tests, and the app built, whenever something it uses
 # changes. The JavaScript tests (mobile/test) need nothing installed; the Java ones (the audio
-# relay and others, mobile/android/app/src/test) run with Gradle. Coverage of both goes in the
+# relay and others, mobile/android/app/src/test, with Robolectric) run with Gradle. Coverage of
+# both, the total and the patch (the changed lines; under 80% fails the check), goes in the
 # run's summary and as a note on its checks (a pull request from a fork can't comment). The
 # debug app and the Java coverage report are kept as artifacts of each run.
 on:
@@ -34,6 +35,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # (the history, to compare a change with what it changed)
 
       - uses: actions/setup-node@v7
         with:
@@ -52,7 +55,9 @@ jobs:
         working-directory: mobile
         run: |
           set -o pipefail
-          node --test --experimental-test-coverage --test-coverage-include="web/**" "test/*.test.js" | tee coverage-js.txt
+          node --test --experimental-test-coverage --test-coverage-include="web/**" \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=lcov --test-reporter-destination=lcov.info "test/*.test.js"
 
       - name: The page and Capacitor into the Android project
         working-directory: mobile
@@ -62,9 +67,17 @@ jobs:
         working-directory: mobile/android
         run: ./gradlew --no-daemon testDebugUnitTest createDebugUnitTestCoverageReport assembleDebug
 
-      - name: Coverage (the run's summary, and a note on the checks)
+      # The total, and the patch: the lines this change added or changed (since the pull
+      # request's base, or the push's previous commit), at least 80% of them run by a test
+      - name: Coverage (total and patch; the run's summary and a note on the checks)
         working-directory: mobile
-        run: node coverage-report.js coverage-js.txt android/app/build/reports/coverage/test/debug/report.xml
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            BASE=$(git merge-base HEAD origin/main 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -1)
+          fi
+          node coverage-report.js --lcov lcov.info --jacoco android/app/build/reports/coverage/test/debug/report.xml --base "$BASE" --min-patch 80
 
       - name: Java coverage report
         uses: actions/upload-artifact@v7

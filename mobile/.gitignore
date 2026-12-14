@@ -4,4 +4,4 @@ android/app/build/
 android/build/
 android/.gradle/
 android/local.properties
-coverage-js.txt
+lcov.info
