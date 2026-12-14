@@ -13,7 +13,8 @@ const FALLBACK_SERVERS = [
   'https://nl1.api.radio-browser.info',
 ];
 
-function register(ipcMain, app) {
+// onStream: called before a station plays (main.js lets the page read its sound, for the equalizer)
+function register(ipcMain, app, onStream = () => {}) {
   const FILE = path.join(app.getPath('userData'), 'radio.json');
   const cache = new Map(); // stationuuid -> raw station object
   let apiBase = '';
@@ -196,6 +197,7 @@ function register(ipcMain, app) {
     },
 
     async stream(id) {
+      onStream();
       const uuid = String(id);
       let click = null;
       try { click = await api(`/json/url/${encodeURIComponent(uuid)}`); } catch {}

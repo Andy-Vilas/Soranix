@@ -1787,6 +1787,7 @@
   "Download __I18N_0__": "Hämta __I18N_0__",
   "Sort by __I18N_0__": "Sortera efter __I18N_0__",
   "Portable mode does not run the MSI installer. The release page has been opened in your browser so you can update manually (your data/ folder is preserved).": "Portabelt läge kör inte MSI-installationen. Utgåvesidan har öppnats i din webbläsare så att du kan uppdatera själv (din data-mapp behålls).",
+  "RADIO: CONNECTING AGAIN...": "RADIO: ANSLUTER IGEN...",
   "NO ALBUM FOR THIS SONG": "INGET ALBUM FÖR DEN HÄR LÅTEN",
   "Sort by album": "Sortera efter album",
   "How local song lists are ordered": "Hur listor med lokala låtar sorteras",

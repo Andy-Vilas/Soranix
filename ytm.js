@@ -57,10 +57,11 @@ function scAudio() {
   // asked as a cross-site read (SoundCloud's servers allow it), so the equalizer can work on the
   // sound: without it the browser hands Web Audio only silence for another site's media
   a.crossOrigin = 'anonymous';
-  a.addEventListener('ended', () => { SCP.ended = true; });
+  a.addEventListener('ended', () => { if (!rbAgain()) SCP.ended = true; });
   a.addEventListener('playing', () => { SCP.ended = false; });
   // a stream that fails counts as finished, so the next song plays
   a.addEventListener('error', () => {
+    if (rbAgain()) return;
     // a server that refuses the cross-site read: played again the plain way (it plays, without the equalizer)
     if (a.crossOrigin && !SCP.hls && a.src) { const at = a.currentTime, src = a.src; a.crossOrigin = null; a.src = src; a.currentTime = at; a.play().catch(() => {}); return; }
     SCP.err = a.error?.message || 'stream failed'; SCP.ended = true;

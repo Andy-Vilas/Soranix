@@ -303,7 +303,9 @@ setInterval(async () => {
   if (st.khz && st.khz !== S.khz) { S.khz = st.khz; dirty = true; }
   if (dirty) renderStatus();
 }, 2000);
-const curPos = () => (S.paused ? S.pos : Math.min(S.dur, S.pos + performance.now() - S.ts));
+// (a live radio station has no length: its time just counts up)
+const isLive = () => !S.dur && /^rb:/.test(S.track?.uri || '');
+const curPos = () => (S.paused ? S.pos : Math.min(isLive() ? Infinity : S.dur, S.pos + performance.now() - S.ts));
 
 function ready() {
   if (YT.on) { if (!YT.ready) showMsg(YT.blocked ? 'SOUNDCLOUD IS BLOCKING THIS CONNECTION FOR NOW - TRY AGAIN LATER' : W().up + ' IS STILL STARTING - ONE MOMENT', 2500); return YT.ready; }
@@ -562,7 +564,7 @@ function drawTime() {
   const cv = $('#timecv'), c = cv.getContext('2d');
   const has = !!S.track && !S.stopped;
   const blinkOff = has && S.paused && Math.floor(performance.now() / 500) % 2;
-  const ms = S.remaining ? S.dur - curPos() : curPos();
+  const ms = S.remaining && S.dur ? S.dur - curPos() : curPos();
   const sec = Math.max(0, Math.floor(ms / 1000)), m = Math.min(99, Math.floor(sec / 60)), s = sec % 60;
   const lit = has && !blinkOff;
   const key = `${m}:${s}:${lit}:${S.remaining}`;
@@ -3480,6 +3482,13 @@ function applyNpMode() {
   b.classList.toggle('show-video', NP.video);
   if (LYR.lines) { padLyrics(); LYR.cur = -2; }
 }
+/* a cover that doesn't load (radio stations' logos often don't) is left out, instead of showing the
+   browser's broken picture */
+document.addEventListener('error', e => {
+  const img = e.target; if (!(img instanceof HTMLImageElement)) return;
+  if (img.id === 'np-img') { img.dataset.bad = img.getAttribute('src') || ''; renderNowInfo(); }
+  else if (img.closest('.art, .upn-row') || img.classList.contains('rowart')) img.style.visibility = 'hidden';
+}, true);
 function renderNowInfo() {
   const t = S.track;
   $('#np-title').textContent = t ? t.name : 'Nothing playing';
@@ -3491,7 +3500,7 @@ function renderNowInfo() {
   const score = i => i.width || i.height || ({ LARGE: 640, UNKNOWN: 300, SMALL: 64 }[i.size] ?? 0);
   const url = imgs.reduce((m, i) => (!m || score(i) > score(m) ? i : m), null)?.url;
   const img = $('#np-img');
-  if (url) { if (img.getAttribute('src') !== url) img.src = url; img.style.display = ''; $('#np-art').classList.remove('empty'); }
+  if (url && img.dataset.bad !== url) { if (img.getAttribute('src') !== url) img.src = url; img.style.display = ''; $('#np-art').classList.remove('empty'); }
   else { img.removeAttribute('src'); img.style.display = 'none'; $('#np-art').classList.add('empty'); }
   $('#np-art').title = t?.album?.name || '';
 }
@@ -6227,7 +6236,7 @@ function setupMini() {
 }
 function drawMini(now) {
   const has = !!S.track && !S.stopped;
-  const ms = S.remaining ? S.dur - curPos() : curPos();
+  const ms = S.remaining && S.dur ? S.dur - curPos() : curPos();
   const t = has ? (S.remaining ? '-' : '') + fmt(Math.max(0, ms)) : '';
   if (MINI.timeKey !== t) { MINI.timeKey = t; setPx($('#mini-time'), t); }
   $('#mini-time').style.visibility = has && S.paused && Math.floor(now / 500) % 2 ? 'hidden' : '';

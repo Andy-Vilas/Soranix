@@ -355,8 +355,16 @@ app.whenReady().then(async () => {
   // page unless the response allows it. Allow it, so Soranix waits exactly as long as asked.
   // (Electron keeps only one such hook, so it also lets the page read Deezer's public
   // "related artists" lists, used for the mix of similar music after a searched song.)
-  session.defaultSession.webRequest.onHeadersReceived({ urls: ['https://api.spotify.com/*', 'https://api.deezer.com/*'] }, (d, cb) => {
+  // Radio: most stations don't say that another page may read their sound, and the equalizer gets
+  // only silence then. Once a station plays, the sound the page loads (nothing else) is allowed.
+  const setHeaderHook = urls => session.defaultSession.webRequest.onHeadersReceived({ urls }, (d, cb) => {
     const h = d.responseHeaders || {};
+    if (d.resourceType === 'media') {
+      for (const k of Object.keys(h)) if (/^access-control-allow-(origin|credentials)$/i.test(k)) delete h[k];
+      h['Access-Control-Allow-Origin'] = ['*'];
+      return cb({ responseHeaders: h });
+    }
+    if (!/^https:\/\/api\.(spotify|deezer)\.com\//.test(d.url)) return cb({});
     if (d.url.startsWith('https://api.deezer.com/')) {
       for (const k of Object.keys(h)) if (k.toLowerCase() === 'access-control-allow-origin') delete h[k];
       h['Access-Control-Allow-Origin'] = ['*'];
@@ -368,6 +376,9 @@ app.whenReady().then(async () => {
     h['Access-Control-Expose-Headers'] = [cur ? cur + ', Retry-After' : 'Retry-After'];
     cb({ responseHeaders: h });
   });
+  setHeaderHook(['https://api.spotify.com/*', 'https://api.deezer.com/*']);
+  let radioHook = false;
+  const allowRadioSound = () => { if (!radioHook) { radioHook = true; setHeaderHook(['http://*/*', 'https://*/*']); } };
   // MilkDrop and the visualizer listen only to Soranix's own sound: the player page (Spotify's
   // player and SoundCloud play there) or the hidden YouTube Music window, each captured on its own
   // (Electron's capture of one window's sound), never what other apps play (a browser, a game...).
@@ -2627,7 +2638,7 @@ app.whenReady().then(async () => {
   // Plex Media Server: its own file
   require('./plex-main').register(ipcMain, app);
   // Radio Browser (radio-browser.info): its own file
-  require('./radio-main').register(ipcMain, app);
+  require('./radio-main').register(ipcMain, app, allowRadioSound);
   // Pandora: its own file
   require('./pandora-main').register(ipcMain, app);
   ipcMain.handle('scapi', async (_e, fn, args) => {
