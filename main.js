@@ -2653,7 +2653,7 @@ app.whenReady().then(async () => {
   // Pandora: its own file
   require('./pandora-main').register(ipcMain, app);
   // TuneIn radio: its own file
-  require('./tunein-main').register(ipcMain, app);
+  require('./tunein-main').register(ipcMain, app, { onStream: allowRadioSound });   // (its stations: the equalizer's sound too)
   ipcMain.handle('scapi', async (_e, fn, args) => {
     if (!Object.hasOwn(SC_FN, fn)) throw new Error('unknown SoundCloud call');
     return SC_FN[fn](...(Array.isArray(args) ? args : []));

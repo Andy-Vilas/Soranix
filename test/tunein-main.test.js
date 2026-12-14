@@ -387,3 +387,17 @@ test('Favorites: a damaged file is no favorites, not an error', async () => {
   fs.writeFileSync(path.join(u.dir, 'tunein.json'), '{"favorites": "nope"}');
   assert.deepEqual(await u.call('liked'), []);
 });
+
+// ---------------------------------------------------------------- the equalizer's sound
+
+test('stream: main.js is told before a station plays (so the equalizer gets its sound), not for an id refused', async () => {
+  let told = 0;
+  const t = ti({ onStream: () => { told++; } });
+  tunein(tune({ url: 'https://a.test/x' }));
+  await t.call('stream', 's100');
+  assert.equal(told, 1);
+  await assert.rejects(t.call('stream', 'nope'));
+  tunein(tune({ url: 'http://cdn.test/notcompatible.mp3' }));
+  await assert.rejects(t.call('stream', 's100'));
+  assert.equal(told, 1, 'nothing to play: not told');
+});

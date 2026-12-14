@@ -14,8 +14,9 @@ const API = 'https://opml.radiotime.com';
 // "not compatible" message instead of their stream)
 const FORMATS = 'mp3,aac,ogg,hls';
 
-// (icyTitle: the stream's title reader, a stand-in in the tests)
-function register(ipcMain, app, { icyTitle = icyTitleFetch } = {}) {
+// (icyTitle: the stream's title reader, a stand-in in the tests; onStream: called before a station or
+// episode plays: main.js lets the page read its sound, for the equalizer, as for Radio's)
+function register(ipcMain, app, { icyTitle = icyTitleFetch, onStream = () => {} } = {}) {
   const FILE = path.join(app.getPath('userData'), 'tunein.json');
   let favs = null;   // [song, ...] newest first
   const seen = new Map();   // id -> song, every station / episode answered lately (for Favorites)
@@ -239,6 +240,7 @@ function register(ipcMain, app, { icyTitle = icyTitleFetch } = {}) {
       }
       const hls = o.media_type === 'hls' || /\.m3u8(\?|$)/i.test(url);
       streams.set(id, { url, hls });
+      onStream();
       return { url, hls, kbps: Number(o.bitrate) || 0, mime: o.media_type || '', track: await describe(id) };
     },
 

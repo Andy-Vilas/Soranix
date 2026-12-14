@@ -7,10 +7,11 @@ const RB_TABS = [['all', 'Stations'], ['tag', 'By Genre/Tag'], ['country', 'By C
 /* A station has no end: when its connection drops after it really played, it's opened again instead
    of going on to the next one. If it doesn't come back (or drops right away), the next one plays. */
 function rbAgain() {
-  const a = SCP.a, id = SCP.id;
-  if (!YT.on || YT.svc !== 'rb' || !a || a.currentTime < 10) return false;
+  const a = SCP.a, id = SCP.id, svc = YT.svc;   // (TuneIn's live stations too; its podcast episodes end)
+  if (!YT.on || !onAirSvc() || !a || a.currentTime < 10) return false;
+  const LOCAL = svc === 'ti' ? TI_LOCAL : RB_LOCAL;
   showMsg('RADIO: CONNECTING AGAIN...', 2500);
-  setTimeout(() => { if (YT.svc === 'rb' && SCP.id === id && !S.stopped) RB_LOCAL.load(id).catch(e => { SCP.err = e.message; SCP.ended = true; }); }, 1000);
+  setTimeout(() => { if (YT.svc === svc && SCP.id === id && !S.stopped) LOCAL.load(id).catch(e => { SCP.err = e.message; SCP.ended = true; }); }, 1000);
   return true;
 }
 
