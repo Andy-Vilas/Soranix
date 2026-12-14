@@ -100,6 +100,18 @@ function openLink(url) {
 }
 
 let lfServe = null;
+// The bytes a Range header asks for, of a file of total bytes: [start, end] (from 0), or null if
+// they can't be served (416). "bytes=500-" from byte 500 on; "bytes=-500" the last 500 bytes.
+function byteRange(range, total) {
+  const rm = /bytes=(\d*)-(\d*)/.exec(range);
+  if (rm && !rm[1] && rm[2]) {
+    const last = parseInt(rm[2], 10);
+    return last > 0 && total > 0 ? [Math.max(0, total - last), total - 1] : null;
+  }
+  const start = rm && rm[1] ? parseInt(rm[1], 10) : 0;
+  const end = rm && rm[2] ? Math.min(total - 1, parseInt(rm[2], 10)) : total - 1;
+  return start >= total || start > end ? null : [start, end];
+}
 function startServer() {
   return new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => {
@@ -2356,10 +2368,9 @@ app.whenReady().then(async () => {
     const mime = MIME_BY_EXT[path.extname(fp).toLowerCase()] || 'application/octet-stream';
     const total = st.size, range = req.headers.range;
     if (range) {
-      const rm = /bytes=(\d*)-(\d*)/.exec(range);
-      const start = rm && rm[1] ? parseInt(rm[1], 10) : 0;
-      const end = rm && rm[2] ? Math.min(total - 1, parseInt(rm[2], 10)) : total - 1;
-      if (start >= total || start > end) { res.writeHead(416, { 'Content-Range': `bytes */${total}` }); res.end(); return true; }
+      const r = byteRange(range, total);
+      if (!r) { res.writeHead(416, { 'Content-Range': `bytes */${total}` }); res.end(); return true; }
+      const [start, end] = r;
       res.writeHead(206, { 'Content-Range': `bytes ${start}-${end}/${total}`, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, 'Content-Type': mime, 'Cache-Control': 'no-store' });
       fs.createReadStream(fp, { start, end }).pipe(res);
     } else {
@@ -2638,7 +2649,7 @@ app.whenReady().then(async () => {
   // Plex Media Server: its own file
   require('./plex-main').register(ipcMain, app);
   // Radio Browser (radio-browser.info): its own file
-  require('./radio-main').register(ipcMain, app, allowRadioSound);
+  require('./radio-main').register(ipcMain, app, { onStream: allowRadioSound });
   // Pandora: its own file
   require('./pandora-main').register(ipcMain, app);
   ipcMain.handle('scapi', async (_e, fn, args) => {

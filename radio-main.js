@@ -13,10 +13,45 @@ const FALLBACK_SERVERS = [
   'https://nl1.api.radio-browser.info',
 ];
 
+/* The song on air, from a stream's own title (most music stations send "Artist - Title" in the
+   stream, ICY metadata): { artist, title }, or null when the title is only the station's name,
+   an ad or nothing. */
+function songOnAir(raw, stationName) {
+  raw = String(raw || '').trim();
+  const flat = x => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const t = flat(raw), name = flat(stationName);
+  if (!t || (name && (t.includes(name) || name.includes(t))) || /^(advert|commercial|ad break|spot)/i.test(raw)) return null;
+  const m = /^(.+?)\s+[-–—]\s+(.+)$/.exec(raw);
+  return m ? { artist: m[1].trim(), title: m[2].trim() } : { artist: '', title: raw };
+}
+
+/* A stream's title: asked with Icy-MetaData, read up to the first title block, then let go
+   (the desktop; the Android app reads it in Java: register's icyTitle) */
+async function icyTitleFetch(url) {
+  const ac = new AbortController(), stop = setTimeout(() => ac.abort(), 10000);
+  try {
+    const r = await fetch(url, { headers: { 'Icy-MetaData': '1', 'User-Agent': UA }, signal: ac.signal });
+    const every = Number(r.headers.get('icy-metaint')) || 0;
+    if (!r.ok || !every || every > 256000) return '';
+    const rd = r.body.getReader();
+    let buf = Buffer.alloc(0);
+    while (buf.length <= every || buf.length < every + 1 + buf[every] * 16) {
+      const { value, done } = await rd.read();
+      if (done) return '';
+      buf = Buffer.concat([buf, Buffer.from(value)]);
+      if (buf.length > every + 5000) break;
+    }
+    const meta = buf.subarray(every + 1, every + 1 + buf[every] * 16).toString('utf8').replace(/\0+$/, '');
+    return (/StreamTitle='(.*?)';/s.exec(meta)?.[1] || '').trim();
+  } finally { clearTimeout(stop); ac.abort(); }
+}
+
 // onStream: called before a station plays (main.js lets the page read its sound, for the equalizer)
-function register(ipcMain, app, onStream = () => {}) {
+function register(ipcMain, app, { icyTitle = icyTitleFetch, onStream = () => {} } = {}) {
   const FILE = path.join(app.getPath('userData'), 'radio.json');
   const cache = new Map(); // stationuuid -> raw station object
+  const streams = new Map(); // stationuuid -> { url, hls, name }: what stream() gave the player
+  const nowAt = new Map();   // stationuuid -> { at, v }: nowPlaying's last answer (asked at most every 15 s)
   let apiBase = '';
 
   function loadFavs() {
@@ -213,7 +248,22 @@ function register(ipcMain, app, onStream = () => {}) {
         artists: ['Radio'], album: 'Live Radio', dur: 0, img: '', imgLarge: '',
       };
       const isHls = /\.m3u8(\?|$)/i.test(streamUrl) || Number(st?.hls) === 1;
+      streams.set(uuid, { url: streamUrl, hls: isHls, name: st?.name || click?.name || '' });
+      if (streams.size > 200) streams.delete(streams.keys().next().value);
       return { url: streamUrl, hls: isHls, track };
+    },
+
+    // the song on air on a station being played: { artist, title }, or null (no title in its
+    // stream, only the station's name, an ad; an HLS station: none)
+    async nowPlaying(id) {
+      const uuid = String(id || ''), st = streams.get(uuid);
+      if (!st || st.hls) return null;
+      const kept = nowAt.get(uuid);
+      if (kept && Date.now() - kept.at < 15000) return kept.v;
+      const v = songOnAir(await icyTitle(st.url).catch(() => ''), st.name);
+      nowAt.set(uuid, { at: Date.now(), v });
+      if (nowAt.size > 200) nowAt.delete(nowAt.keys().next().value);
+      return v;
     },
   };
 
@@ -223,4 +273,4 @@ function register(ipcMain, app, onStream = () => {}) {
   });
 }
 
-module.exports = { register };
+module.exports = { register, songOnAir };

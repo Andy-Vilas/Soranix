@@ -26,6 +26,8 @@ const fmt = ms => {
   const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; s %= 60;
   return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
 };
+// a song's length as shown: a live radio station (Radio, TuneIn), which has none, is "live"
+const fmtLen = (ms, uri) => (ms || !/^(rb|ti):/.test(uri || '') ? fmt(ms) : 'live');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /* ------------------------------------------------------------------ state */
@@ -303,9 +305,8 @@ setInterval(async () => {
   if (st.khz && st.khz !== S.khz) { S.khz = st.khz; dirty = true; }
   if (dirty) renderStatus();
 }, 2000);
-// (a live radio station has no length: its time just counts up)
-const isLive = () => !S.dur && /^rb:/.test(S.track?.uri || '');
-const curPos = () => (S.paused ? S.pos : Math.min(isLive() ? Infinity : S.dur, S.pos + performance.now() - S.ts));
+// (no length, a live radio station: the time runs on from when it started, as Winamp's does)
+const curPos = () => (S.paused ? S.pos : S.dur > 0 ? Math.min(S.dur, S.pos + performance.now() - S.ts) : S.pos + performance.now() - S.ts);
 
 function ready() {
   if (YT.on) { if (!YT.ready) showMsg(YT.blocked ? 'SOUNDCLOUD IS BLOCKING THIS CONNECTION FOR NOW - TRY AGAIN LATER' : W().up + ' IS STILL STARTING - ONE MOMENT', 2500); return YT.ready; }
@@ -546,7 +547,7 @@ function renderStatus() {
   $('#ind-stereo').classList.toggle('on', on);
   if (S.track) {
     const idx = S.now.findIndex(x => x.uri === S.track.uri || x.id === S.track.id);
-    S.marqBase = `${idx >= 0 ? idx + 1 + '. ' : ''}${S.track.artists.map(a => a.name).join(', ')} - ${S.track.name} (${fmt(S.dur)})`;
+    S.marqBase = `${idx >= 0 ? idx + 1 + '. ' : ''}${S.track.artists.map(a => a.name).join(', ')} - ${S.track.name} (${fmtLen(S.dur, S.track.uri)})`;
   } else {
     S.marqBase = tr(YT.on ? `SORANIX - ${W().up} - PRESS EJECT TO PICK SOMETHING` : S.me ? 'SORANIX - PRESS EJECT OR PL TO PICK SOMETHING' : 'SORANIX - CONNECT YOUR SPOTIFY ACCOUNT IN THE LIBRARY WINDOW');
   }
@@ -564,15 +565,16 @@ function drawTime() {
   const cv = $('#timecv'), c = cv.getContext('2d');
   const has = !!S.track && !S.stopped;
   const blinkOff = has && S.paused && Math.floor(performance.now() / 500) % 2;
-  const ms = S.remaining && S.dur ? S.dur - curPos() : curPos();
+  const left = S.remaining && S.dur > 0;   // (time left: only for something with a length)
+  const ms = left ? S.dur - curPos() : curPos();
   const sec = Math.max(0, Math.floor(ms / 1000)), m = Math.min(99, Math.floor(sec / 60)), s = sec % 60;
   const lit = has && !blinkOff;
-  const key = `${m}:${s}:${lit}:${S.remaining}`;
+  const key = `${m}:${s}:${lit}:${left}`;
   if (key === lastTimeKey) return; // nothing changed: no repaint
   lastTimeKey = key;
-  if (skinTime(c, m, s, lit, S.remaining)) return;   // (a skin: its own digits)
+  if (skinTime(c, m, s, lit, left)) return;   // (a skin: its own digits)
   c.clearRect(0, 0, cv.width, cv.height);
-  c.fillStyle = lit && S.remaining ? '#00e000' : '#0b2a0b'; c.fillRect(1, 7, 5, 2);
+  c.fillStyle = lit && left ? '#00e000' : '#0b2a0b'; c.fillRect(1, 7, 5, 2);
   const str = String(m).padStart(2, '0') + String(s).padStart(2, '0');
   [8, 20, 35, 47].forEach((x, i) => digit(c, x, str[i], lit));
   c.fillStyle = lit ? '#00e000' : '#0b2a0b'; c.fillRect(31, 4, 2, 2); c.fillRect(31, 10, 2, 2);
@@ -732,7 +734,7 @@ function renderPL(save = true) {
   } else {
     box.innerHTML = S.pl.map((t, i) =>
       `<div class="plrow${S.plSel.has(i) ? ' sel' : ''}${cur && (t.uri === cur.uri || t.id === cur.id) ? ' cur' : ''}${' svc-' + svcOfRow(t)}" data-i="${i}">` +
-      `<span class="t">${i + 1}. ${esc(t.artist)} - ${esc(t.name)}</span><span class="d">${fmt(t.dur)}</span></div>`).join('');
+      `<span class="t">${i + 1}. ${esc(t.artist)} - ${esc(t.name)}</span><span class="d">${fmtLen(t.dur, t.uri)}</span></div>`).join('');
   }
   updPlTime();
   if (save) LS.set('pl', S.pl);
@@ -5359,7 +5361,7 @@ function renderUpNext() {
   box.innerHTML = UPN.items.map((t, i) =>
     `<div class="upn-row" draggable="true" data-i="${i}" title="${esc(t.artist)} - ${esc(t.name)}">` +
     (t.img ? `<img src="${esc(t.img)}" alt="" loading="lazy">` : '<span class="upn-noimg">\u266A</span>') +
-    `<span class="t">${i + 1}. ${esc(t.artist)} - ${esc(t.name)}</span><span class="d">${fmt(t.dur)}</span></div>`).join('');
+    `<span class="t">${i + 1}. ${esc(t.artist)} - ${esc(t.name)}</span><span class="d">${fmtLen(t.dur, t.uri)}</span></div>`).join('');
   setPx($('#upn-count'), tr(`${UPN.items.length} NEXT`));
 }
 /* Jump to a queued song: if it's in the Soranix playlist, play it from there (keeps the
@@ -5428,7 +5430,7 @@ function renderQueue() {
   box.innerHTML = QU.items.map((t, i) =>
     `<div class="upn-row" draggable="true" data-i="${i}" title="${esc(t.artist)} - ${esc(t.name)}">` +
     (t.img ? `<img src="${esc(t.img)}" alt="" loading="lazy">` : '<span class="upn-noimg">\u266A</span>') +
-    `<span class="t">${i + 1}. ${esc(t.artist)} - ${esc(t.name)}</span><span class="d">${fmt(t.dur)}</span></div>`).join('');
+    `<span class="t">${i + 1}. ${esc(t.artist)} - ${esc(t.name)}</span><span class="d">${fmtLen(t.dur, t.uri)}</span></div>`).join('');
   setPx($('#qu-count'), `${tr(`${QU.items.length} QUEUED`)} ${fmt(total)}`);
 }
 /* Jump to a queued song: skip forward through Spotify's queue until it plays. */
@@ -6236,7 +6238,8 @@ function setupMini() {
 }
 function drawMini(now) {
   const has = !!S.track && !S.stopped;
-  const ms = S.remaining && S.dur ? S.dur - curPos() : curPos();
+  const left = S.remaining && S.dur > 0;   // (time left: only for something with a length)
+  const ms = left ? S.dur - curPos() : curPos();
   const t = has ? (S.remaining ? '-' : '') + fmt(Math.max(0, ms)) : '';
   if (MINI.timeKey !== t) { MINI.timeKey = t; setPx($('#mini-time'), t); }
   $('#mini-time').style.visibility = has && S.paused && Math.floor(now / 500) % 2 ? 'hidden' : '';
@@ -7037,7 +7040,7 @@ function osMedia(changed) {
   if (!('mediaSession' in navigator)) return;
   const ms = navigator.mediaSession, t = S.track;
   if (!t) { if (OSM.key) { OSM.key = ''; ms.metadata = null; ms.playbackState = 'none'; OSM.el?.pause(); } return; }
-  const key = t.uri;
+  const key = t.uri + '|' + t.name;   // (a radio station's song on air changes under the same uri)
   if (changed || key !== OSM.key) {
     OSM.key = key;
     ms.metadata = new MediaMetadata({
