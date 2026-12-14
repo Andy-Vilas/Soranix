@@ -69,6 +69,8 @@ dependencies {
     // (unit tests of the parts that use Android itself, run with Android's classes on the computer)
     testImplementation "org.robolectric:robolectric:4.14.1"
     testImplementation "androidx.test:core:1.6.1"
+    // (a stand-in for Capacitor's Bridge, which the plugin asks for Android's context)
+    testImplementation "org.mockito:mockito-core:5.14.2"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
