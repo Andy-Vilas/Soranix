@@ -876,9 +876,9 @@ function toggleMyLists(on = !isShown('mx')) {
 function renderMyLists() {
   const box = $('#mx-lists'); if (!box) return;
   box.innerHTML = MIX.lists.length ? MIX.lists.map(l => {
-    const n = { sp: 0, yt: 0, sc: 0, lf: 0, nd: 0, px: 0, rb: 0, pd: 0 }; l.songs.forEach(s => n[svcOfRow(s)]++);
+    const n = { sp: 0, yt: 0, sc: 0, lf: 0, nd: 0, px: 0, rb: 0, pd: 0, ti: 0 }; l.songs.forEach(s => n[svcOfRow(s)]++);
     return `<div class="mx-list${l.id === MXV.sel ? ' sel' : ''}" data-id="${esc(l.id)}" title="${esc(l.name)}">` +
-      `<span class="n">${esc(l.name)}</span><span class="c"><b class="svc-sp" title="Spotify songs">${n.sp}</b> <b class="svc-yt" title="YouTube Music songs">${n.yt}</b> <b class="svc-sc" title="SoundCloud songs">${n.sc}</b> <b class="svc-lf" title="Local songs">${n.lf}</b>${n.nd ? ` <b class="svc-nd" title="Navidrome songs">${n.nd}</b>` : ''}${n.px ? ` <b class="svc-px" title="Plex songs">${n.px}</b>` : ''}${n.rb ? ` <b class="svc-rb" title="Radio stations">${n.rb}</b>` : ''}${n.pd ? ` <b class="svc-pd" title="Pandora songs">${n.pd}</b>` : ''}</span></div>`;
+      `<span class="n">${esc(l.name)}</span><span class="c"><b class="svc-sp" title="Spotify songs">${n.sp}</b> <b class="svc-yt" title="YouTube Music songs">${n.yt}</b> <b class="svc-sc" title="SoundCloud songs">${n.sc}</b> <b class="svc-lf" title="Local songs">${n.lf}</b>${n.nd ? ` <b class="svc-nd" title="Navidrome songs">${n.nd}</b>` : ''}${n.px ? ` <b class="svc-px" title="Plex songs">${n.px}</b>` : ''}${n.rb ? ` <b class="svc-rb" title="Radio stations">${n.rb}</b>` : ''}${n.pd ? ` <b class="svc-pd" title="Pandora songs">${n.pd}</b>` : ''}${n.ti ? ` <b class="svc-ti" title="TuneIn stations">${n.ti}</b>` : ''}</span></div>`;
   }).join('') : '<div class="mx-empty">No lists yet.<br>Press New, or Save playlist window.</div>';
   const l = mixById(MXV.sel);
   $('#mx-head').textContent = l ? `${l.name}  \u00B7  ${songs(l.songs.length)}` : '';
@@ -1299,7 +1299,7 @@ function renderView() {
     `<div>${esc(v.title || '')}${v.sub ? `<div class="sub">${esc(v.sub)}</div>` : ''}</div>` +
     (v.actions || []).map((a, i) => `<button class="btn sm" data-a="${i}">${esc(a[0])}</button>`).join('') +
     // download every song of this list into a folder named after it (import-dl.js; hidden for local-only lists)
-    (window.desktop?.dl && !(typeof locOn === 'function' && locOn()) && v.kind !== 'cards' && v.rows?.some(r => r?.type === 'track' && svcOfRow(r) !== 'lf') ? `<button class="np-dl lib-dl" id="lib-dl" title="Download all the songs in this list into a folder named after it">&#x2913;</button>` : '') +
+    (window.desktop?.dl && !(typeof locOn === 'function' && locOn()) && v.kind !== 'cards' && v.rows?.some(r => r?.type === 'track' && !['lf', 'ti'].includes(svcOfRow(r))) ? `<button class="np-dl lib-dl" id="lib-dl" title="Download all the songs in this list into a folder named after it">&#x2913;</button>` : '') +
     `<button class="btn sm yellow lyr-btn" id="lyr-open" title="Cover art and lyrics for the playing song">Now Playing</button>`;
   $$('#viewhead button[data-a]').forEach(b => b.onclick = () => v.actions[+b.dataset.a][1]());
   $('#lyr-open').onclick = () => toggleLyrics();
@@ -2662,6 +2662,7 @@ function lyrLookup(t, info) {
   const smart = lyrSmartOn(), pk = key + (smart ? ' smart' : '');
   if (LYR_PENDING.has(pk)) return LYR_PENDING.get(pk);
   const p = (async () => {
+    if (typeof tiLive === 'function' && tiLive(t)) return null;   // (a live TuneIn station: no lyrics to find)
     const pick = LS.get('lyrPicks', {})[key];
     if (pick) {
       let j = (await DB.get('lyrpick:' + pick.id))?.v || null;
@@ -6069,7 +6070,7 @@ const LF = { cfg: LS.get('lastfm', {}), play: null, busy: false, warned: '', ret
 const lfKeys = () => (LF.cfg.key && LF.cfg.secret ? { key: LF.cfg.key, secret: LF.cfg.secret } : LF_APP);
 const lfOn = () => !!(LF.cfg.on && LF.cfg.sk && lfKeys().key && window.desktop?.lastfm);
 function lfSong(t) {
-  if (!t || t.type === 'episode' || /:episode:/.test(t.uri || '')) return null;
+  if (!t || t.type === 'episode' || /:episode:/.test(t.uri || '') || /^ti:/.test(t.uri || '')) return null;   // (TuneIn: radio, not songs)
   let track = t.name || '', artist = (t.artists || [])[0]?.name || '', album = t.album?.name || '';
   if (YT.on && YT.svc === 'ytm') {
     const row = S.now.find(x => x.id === t.id) || { id: t.id, name: track, artist };
