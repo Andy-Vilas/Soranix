@@ -26,6 +26,8 @@ const fmt = ms => {
   const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; s %= 60;
   return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
 };
+// a song's length as shown: a live radio station (Radio, TuneIn), which has none, is "live"
+const fmtLen = (ms, uri) => (ms || !/^(rb|ti):/.test(uri || '') ? fmt(ms) : 'live');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /* ------------------------------------------------------------------ state */
@@ -545,7 +547,7 @@ function renderStatus() {
   $('#ind-stereo').classList.toggle('on', on);
   if (S.track) {
     const idx = S.now.findIndex(x => x.uri === S.track.uri || x.id === S.track.id);
-    S.marqBase = `${idx >= 0 ? idx + 1 + '. ' : ''}${S.track.artists.map(a => a.name).join(', ')} - ${S.track.name} (${fmt(S.dur)})`;
+    S.marqBase = `${idx >= 0 ? idx + 1 + '. ' : ''}${S.track.artists.map(a => a.name).join(', ')} - ${S.track.name} (${fmtLen(S.dur, S.track.uri)})`;
   } else {
     S.marqBase = tr(YT.on ? `SORANIX - ${W().up} - PRESS EJECT TO PICK SOMETHING` : S.me ? 'SORANIX - PRESS EJECT OR PL TO PICK SOMETHING' : 'SORANIX - CONNECT YOUR SPOTIFY ACCOUNT IN THE LIBRARY WINDOW');
   }
@@ -732,7 +734,7 @@ function renderPL(save = true) {
   } else {
     box.innerHTML = S.pl.map((t, i) =>
       `<div class="plrow${S.plSel.has(i) ? ' sel' : ''}${cur && (t.uri === cur.uri || t.id === cur.id) ? ' cur' : ''}${' svc-' + svcOfRow(t)}" data-i="${i}">` +
-      `<span class="t">${i + 1}. ${esc(t.artist)} - ${esc(t.name)}</span><span class="d">${fmt(t.dur)}</span></div>`).join('');
+      `<span class="t">${i + 1}. ${esc(t.artist)} - ${esc(t.name)}</span><span class="d">${fmtLen(t.dur, t.uri)}</span></div>`).join('');
   }
   updPlTime();
   if (save) LS.set('pl', S.pl);
@@ -5352,7 +5354,7 @@ function renderUpNext() {
   box.innerHTML = UPN.items.map((t, i) =>
     `<div class="upn-row" draggable="true" data-i="${i}" title="${esc(t.artist)} - ${esc(t.name)}">` +
     (t.img ? `<img src="${esc(t.img)}" alt="" loading="lazy">` : '<span class="upn-noimg">\u266A</span>') +
-    `<span class="t">${i + 1}. ${esc(t.artist)} - ${esc(t.name)}</span><span class="d">${fmt(t.dur)}</span></div>`).join('');
+    `<span class="t">${i + 1}. ${esc(t.artist)} - ${esc(t.name)}</span><span class="d">${fmtLen(t.dur, t.uri)}</span></div>`).join('');
   setPx($('#upn-count'), tr(`${UPN.items.length} NEXT`));
 }
 /* Jump to a queued song: if it's in the Soranix playlist, play it from there (keeps the
@@ -5421,7 +5423,7 @@ function renderQueue() {
   box.innerHTML = QU.items.map((t, i) =>
     `<div class="upn-row" draggable="true" data-i="${i}" title="${esc(t.artist)} - ${esc(t.name)}">` +
     (t.img ? `<img src="${esc(t.img)}" alt="" loading="lazy">` : '<span class="upn-noimg">\u266A</span>') +
-    `<span class="t">${i + 1}. ${esc(t.artist)} - ${esc(t.name)}</span><span class="d">${fmt(t.dur)}</span></div>`).join('');
+    `<span class="t">${i + 1}. ${esc(t.artist)} - ${esc(t.name)}</span><span class="d">${fmtLen(t.dur, t.uri)}</span></div>`).join('');
   setPx($('#qu-count'), `${tr(`${QU.items.length} QUEUED`)} ${fmt(total)}`);
 }
 /* Jump to a queued song: skip forward through Spotify's queue until it plays. */
