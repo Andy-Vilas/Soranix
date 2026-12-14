@@ -8,7 +8,7 @@ const RB_TABS = [['all', 'Stations'], ['tag', 'By Genre/Tag'], ['country', 'By C
    of going on to the next one. If it doesn't come back (or drops right away), the next one plays. */
 function rbAgain() {
   const a = SCP.a, id = SCP.id;
-  if (!YT.on || YT.svc !== 'rb' || !a || a.currentTime < 10) return false;
+  if (!YT.on || YT.svc !== 'rb' || !a || SCP.rbFrom == null || a.currentTime - SCP.rbFrom < 10) return false;
   showMsg('RADIO: CONNECTING AGAIN...', 2500);
   setTimeout(() => { if (YT.svc === 'rb' && SCP.id === id && !S.stopped) RB_LOCAL.load(id).catch(e => { SCP.err = e.message; SCP.ended = true; }); }, 1000);
   return true;
@@ -44,7 +44,7 @@ const RB_LOCAL = {
     const a = scAudio();
     const s = await rbApi('stream', String(id));
     SCP.hls?.destroy(); SCP.hls = null; SCP.cued = null;
-    SCP.id = String(id); SCP.meta = s.track; SCP.ended = false; SCP.err = '';
+    SCP.id = String(id); SCP.meta = s.track; SCP.ended = false; SCP.err = ''; SCP.rbFrom = null;
     // asked as a cross-site read, so the equalizer gets the sound and not silence (main.js allows
     // it for every station)
     a.crossOrigin = 'anonymous';
@@ -54,9 +54,19 @@ const RB_LOCAL = {
     if (SCP.id !== String(id)) return true;   // (another station was picked meanwhile)
     if (!viaHls) a.src = s.url;
     await a.play().catch(e => { if (!/interrupted|aborted/i.test(e.message)) throw e; });
+    if (SCP.id === String(id) && SCP.rbFrom == null) SCP.rbFrom = a.currentTime;
     rbStarted();
     return true;
   },
+  // an HLS station's sound is a window of the last minutes or hours: that's no length, and the
+  // time counts from when you started listening
+  state() {
+    const s = SC_LOCAL.state(), h = SCP.hls;
+    if (!s.id || !h || h.levels?.[Math.max(0, h.currentLevel)]?.details?.live === false) return s;
+    return { ...s, dur: 0, pos: SCP.rbFrom == null ? 0 : Math.max(0, Math.round((SCP.a.currentTime - SCP.rbFrom) * 1000)) };
+  },
+  // (live: nothing to go back to)
+  seek(ms) { const d = SCP.a?.duration; if (d > 0 && isFinite(d) && RB_LOCAL.state().dur) SC_LOCAL.seek(ms); },
   async cue() { return true; },
 };
 const rbRoute = (fn, args) => (fn in RB_LOCAL ? Promise.resolve().then(() => RB_LOCAL[fn](...args)) : window.desktop.rbapi(fn, args));

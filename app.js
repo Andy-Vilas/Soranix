@@ -377,7 +377,7 @@ const T = {
   },
   prev() {
     if (!ready()) return;
-    if (S.track && curPos() > 3000) return S.player.seek(0);
+    if (S.track && S.dur > 0 && curPos() > 3000) return S.player.seek(0);
     const i = plIndexOfCurrent();
     if (i > 0 && !S.shuffle) return playIndex(i - 1);
     S.player.previousTrack();
@@ -2530,7 +2530,7 @@ function setupKeys() {
     const map = { z: T.prev, x: T.play, c: T.pause, v: T.stop, b: T.next, s: T.shuffle, r: T.repeat, l: T.eject };
     if (map[k]) { map[k](); e.preventDefault(); return; }
     if (k === 'arrowleft' || k === 'arrowright') {
-      if (S.track && S.player) { const ms = Math.max(0, Math.min(S.dur, curPos() + (k === 'arrowleft' ? -5000 : 5000))); S.player.seek(ms); S.pos = ms; S.ts = performance.now(); showMsg('SEEK: ' + fmt(ms)); }
+      if (S.track && S.player && S.dur > 0) { const ms = Math.max(0, Math.min(S.dur, curPos() + (k === 'arrowleft' ? -5000 : 5000))); S.player.seek(ms); S.pos = ms; S.ts = performance.now(); showMsg('SEEK: ' + fmt(ms)); }
       e.preventDefault();
     }
     if (k === 'arrowup' || k === 'arrowdown') {
