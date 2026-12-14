@@ -3490,6 +3490,13 @@ function applyNpMode() {
   b.classList.toggle('show-video', NP.video);
   if (LYR.lines) { padLyrics(); LYR.cur = -2; }
 }
+/* a cover that doesn't load (radio stations' logos often don't) is left out, instead of showing the
+   browser's broken picture */
+document.addEventListener('error', e => {
+  const img = e.target; if (!(img instanceof HTMLImageElement)) return;
+  if (img.id === 'np-img') { img.dataset.bad = img.getAttribute('src') || ''; renderNowInfo(); }
+  else if (img.closest('.art, .upn-row') || img.classList.contains('rowart')) img.style.visibility = 'hidden';
+}, true);
 function renderNowInfo() {
   const t = S.track;
   $('#np-title').textContent = t ? t.name : 'Nothing playing';
@@ -3501,7 +3508,7 @@ function renderNowInfo() {
   const score = i => i.width || i.height || ({ LARGE: 640, UNKNOWN: 300, SMALL: 64 }[i.size] ?? 0);
   const url = imgs.reduce((m, i) => (!m || score(i) > score(m) ? i : m), null)?.url;
   const img = $('#np-img');
-  if (url) { if (img.getAttribute('src') !== url) img.src = url; img.style.display = ''; $('#np-art').classList.remove('empty'); }
+  if (url && img.dataset.bad !== url) { if (img.getAttribute('src') !== url) img.src = url; img.style.display = ''; $('#np-art').classList.remove('empty'); }
   else { img.removeAttribute('src'); img.style.display = 'none'; $('#np-art').classList.add('empty'); }
   $('#np-art').title = t?.album?.name || '';
 }
@@ -6239,7 +6246,7 @@ function drawMini(now) {
   const has = !!S.track && !S.stopped;
   const left = S.remaining && S.dur > 0;   // (time left: only for something with a length)
   const ms = left ? S.dur - curPos() : curPos();
-  const t = has ? (S.remaining ? '-' : '') + fmt(Math.max(0, ms)) : '';
+  const t = has ? (left ? '-' : '') + fmt(Math.max(0, ms)) : '';
   if (MINI.timeKey !== t) { MINI.timeKey = t; setPx($('#mini-time'), t); }
   $('#mini-time').style.visibility = has && S.paused && Math.floor(now / 500) % 2 ? 'hidden' : '';
   const box = $('#mini-marq'), span = $('#mini-text');

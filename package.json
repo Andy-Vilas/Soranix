@@ -8,7 +8,9 @@
   "scripts": {
     "start": "electron .",
     "build": "node build.js",
-    "i18n:check": "node scripts/check-i18n.cjs"
+    "i18n:check": "node scripts/check-i18n.cjs",
+    "test": "node --test \"test/*.test.js\"",
+    "coverage": "node --test --experimental-test-coverage --test-coverage-include=\"*.js\" --test-coverage-exclude=\"test/**\" --test-reporter=dot --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info \"test/*.test.js\" && node scripts/coverage-report.js --lcov lcov.info --base \"$(git merge-base HEAD origin/main)\""
   },
   "devDependencies": {
     "acorn": "^8.15.0",

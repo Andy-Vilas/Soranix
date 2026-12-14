@@ -20,7 +20,7 @@ function songOnAir(raw, stationName) {
   raw = String(raw || '').trim();
   const flat = x => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   const t = flat(raw), name = flat(stationName);
-  if (!t || (name && (t.includes(name) || name.includes(t))) || /^(advert|commercial|ad break|spot)/i.test(raw)) return null;
+  if (!t || (name && (t.includes(name) || name.includes(t))) || /^(advert|commercial|spot(?![\p{L}\p{N}]))/iu.test(raw) || /(^|[^\p{L}\p{N}])ad[ _-]?break([^\p{L}\p{N}]|$)/iu.test(raw)) return null;
   const m = /^(.+?)\s+[-–—]\s+(.+)$/.exec(raw);
   return m ? { artist: m[1].trim(), title: m[2].trim() } : { artist: '', title: raw };
 }
@@ -46,7 +46,8 @@ async function icyTitleFetch(url) {
   } finally { clearTimeout(stop); ac.abort(); }
 }
 
-function register(ipcMain, app, { icyTitle = icyTitleFetch } = {}) {
+// onStream: called before a station plays (main.js lets the page read its sound, for the equalizer)
+function register(ipcMain, app, { icyTitle = icyTitleFetch, onStream = () => {} } = {}) {
   const FILE = path.join(app.getPath('userData'), 'radio.json');
   const cache = new Map(); // stationuuid -> raw station object
   const streams = new Map(); // stationuuid -> { url, hls, name }: what stream() gave the player
@@ -231,6 +232,7 @@ function register(ipcMain, app, { icyTitle = icyTitleFetch } = {}) {
     },
 
     async stream(id) {
+      onStream();
       const uuid = String(id);
       let click = null;
       try { click = await api(`/json/url/${encodeURIComponent(uuid)}`); } catch {}

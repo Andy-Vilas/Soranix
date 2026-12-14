@@ -100,6 +100,18 @@ function openLink(url) {
 }
 
 let lfServe = null;
+// The bytes a Range header asks for, of a file of total bytes: [start, end] (from 0), or null if
+// they can't be served (416). "bytes=500-" from byte 500 on; "bytes=-500" the last 500 bytes.
+function byteRange(range, total) {
+  const rm = /bytes=(\d*)-(\d*)/.exec(range);
+  if (rm && !rm[1] && rm[2]) {
+    const last = parseInt(rm[2], 10);
+    return last > 0 && total > 0 ? [Math.max(0, total - last), total - 1] : null;
+  }
+  const start = rm && rm[1] ? parseInt(rm[1], 10) : 0;
+  const end = rm && rm[2] ? Math.min(total - 1, parseInt(rm[2], 10)) : total - 1;
+  return start >= total || start > end ? null : [start, end];
+}
 function startServer() {
   return new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => {
@@ -355,8 +367,16 @@ app.whenReady().then(async () => {
   // page unless the response allows it. Allow it, so Soranix waits exactly as long as asked.
   // (Electron keeps only one such hook, so it also lets the page read Deezer's public
   // "related artists" lists, used for the mix of similar music after a searched song.)
-  session.defaultSession.webRequest.onHeadersReceived({ urls: ['https://api.spotify.com/*', 'https://api.deezer.com/*'] }, (d, cb) => {
+  // Radio: most stations don't say that another page may read their sound, and the equalizer gets
+  // only silence then. Once a station plays, the sound the page loads (nothing else) is allowed.
+  const setHeaderHook = urls => session.defaultSession.webRequest.onHeadersReceived({ urls }, (d, cb) => {
     const h = d.responseHeaders || {};
+    if (d.resourceType === 'media') {
+      for (const k of Object.keys(h)) if (/^access-control-allow-(origin|credentials)$/i.test(k)) delete h[k];
+      h['Access-Control-Allow-Origin'] = ['*'];
+      return cb({ responseHeaders: h });
+    }
+    if (!/^https:\/\/api\.(spotify|deezer)\.com\//.test(d.url)) return cb({});
     if (d.url.startsWith('https://api.deezer.com/')) {
       for (const k of Object.keys(h)) if (k.toLowerCase() === 'access-control-allow-origin') delete h[k];
       h['Access-Control-Allow-Origin'] = ['*'];
@@ -368,6 +388,9 @@ app.whenReady().then(async () => {
     h['Access-Control-Expose-Headers'] = [cur ? cur + ', Retry-After' : 'Retry-After'];
     cb({ responseHeaders: h });
   });
+  setHeaderHook(['https://api.spotify.com/*', 'https://api.deezer.com/*']);
+  let radioHook = false;
+  const allowRadioSound = () => { if (!radioHook) { radioHook = true; setHeaderHook(['http://*/*', 'https://*/*']); } };
   // MilkDrop and the visualizer listen only to Soranix's own sound: the player page (Spotify's
   // player and SoundCloud play there) or the hidden YouTube Music window, each captured on its own
   // (Electron's capture of one window's sound), never what other apps play (a browser, a game...).
@@ -1754,10 +1777,9 @@ app.whenReady().then(async () => {
     const mime = MIME_BY_EXT[path.extname(fp).toLowerCase()] || 'application/octet-stream';
     const total = st.size, range = req.headers.range;
     if (range) {
-      const rm = /bytes=(\d*)-(\d*)/.exec(range);
-      const start = rm && rm[1] ? parseInt(rm[1], 10) : 0;
-      const end = rm && rm[2] ? Math.min(total - 1, parseInt(rm[2], 10)) : total - 1;
-      if (start >= total || start > end) { res.writeHead(416, { 'Content-Range': `bytes */${total}` }); res.end(); return true; }
+      const r = byteRange(range, total);
+      if (!r) { res.writeHead(416, { 'Content-Range': `bytes */${total}` }); res.end(); return true; }
+      const [start, end] = r;
       res.writeHead(206, { 'Content-Range': `bytes ${start}-${end}/${total}`, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, 'Content-Type': mime, 'Cache-Control': 'no-store' });
       fs.createReadStream(fp, { start, end }).pipe(res);
     } else {
@@ -2029,7 +2051,7 @@ app.whenReady().then(async () => {
   // Plex Media Server: its own file
   require('./plex-main').register(ipcMain, app);
   // Radio Browser (radio-browser.info): its own file
-  require('./radio-main').register(ipcMain, app);
+  require('./radio-main').register(ipcMain, app, { onStream: allowRadioSound });
   // Pandora: its own file
   require('./pandora-main').register(ipcMain, app);
 
