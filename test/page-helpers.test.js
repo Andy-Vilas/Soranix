@@ -16,6 +16,24 @@ function take(file, re, name, deps = {}) {
 const fmt = take('app.js', /^const fmt = ms => \{[\s\S]*?\n\};/m, 'fmt');
 const fmtLen = take('app.js', /^const fmtLen = .*;$/m, 'fmtLen', { fmt });
 const byteRange = take('main.js', /^function byteRange\(range, total\) \{[\s\S]*?\n\}/m, 'byteRange');
+const winPos = take('app.js', /^function winPos\(el, before\) \{[\s\S]*?\n\}/m, 'winPos');
+
+// a window as the page has it: drawn (open) or not (closed, display: none: offsetLeft / Top are 0)
+const win = (open, left, top, style = {}) => ({
+  getClientRects: () => (open ? [{}] : []),
+  offsetLeft: open ? left : 0, offsetTop: open ? top : 0, style,
+});
+
+test('windows: an open window is saved where it is', () => {
+  assert.deepEqual(winPos(win(true, 1920, 40, { left: '1920px', top: '40px' }), [5, 5]), [1920, 40]);
+  assert.deepEqual(winPos(win(true, 0, 0, { left: '0px', top: '0px' }), [2400, 300]), [0, 0], 'open in the top left corner: there');
+});
+
+test('windows: a closed window keeps its place, not 0, 0', () => {
+  assert.deepEqual(winPos(win(false, 1920, 40, { left: '1920px', top: '40px' }), [5, 5]), [1920, 40], 'the place it was given');
+  assert.deepEqual(winPos(win(false, 0, 0, { left: '', top: '' }), [2400, 300]), [2400, 300], 'never placed this time: the one saved before');
+  assert.equal(winPos(win(false, 0, 0, { left: '', top: '' }), undefined), undefined, 'never placed at all: nothing saved (placed fresh when opened)');
+});
 
 test('a length as the player shows it', () => {
   assert.equal(fmt(0), '0:00');

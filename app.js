@@ -1929,10 +1929,18 @@ function reportShape() {
 }
 // cheap check a few times a second (windows move, menus open, dialogs appear, sizes change)
 if (window.desktop) setInterval(() => { if (!S.layerHidden) reportShape(); }, 150);
+/* A window's place, to save. A closed window isn't drawn, so its offsetLeft / offsetTop are 0:
+   it keeps the place it was given (style.left / top), or the one saved before. */
+function winPos(el, before) {
+  if (el.getClientRects().length) return [el.offsetLeft, el.offsetTop];
+  const x = parseFloat(el.style.left), y = parseFloat(el.style.top);
+  return Number.isFinite(x) && Number.isFinite(y) ? [x, y] : before;
+}
 function savePos() {
+  const before = LS.get('pos', {});
   LS.set('pos', Object.fromEntries(WINS.map(k => {
     const el = winEl(k), saved = k === 'md' && MD.fullscreen?.saved;
-    return [k, saved ? [parseFloat(saved.left) || 0, parseFloat(saved.top) || 0] : [el.offsetLeft, el.offsetTop]];
+    return [k, saved ? [parseFloat(saved.left) || 0, parseFloat(saved.top) || 0] : winPos(el, before[k])];
   })));
   reportPlayer();
 }
