@@ -305,7 +305,8 @@ setInterval(async () => {
   if (st.khz && st.khz !== S.khz) { S.khz = st.khz; dirty = true; }
   if (dirty) renderStatus();
 }, 2000);
-const curPos = () => (S.paused ? S.pos : Math.min(S.dur, S.pos + performance.now() - S.ts));
+// (no length, a live radio station: the time runs on from when it started, as Winamp's does)
+const curPos = () => (S.paused ? S.pos : S.dur > 0 ? Math.min(S.dur, S.pos + performance.now() - S.ts) : S.pos + performance.now() - S.ts);
 
 function ready() {
   if (YT.on) { if (!YT.ready) showMsg(YT.blocked ? 'SOUNDCLOUD IS BLOCKING THIS CONNECTION FOR NOW - TRY AGAIN LATER' : W().up + ' IS STILL STARTING - ONE MOMENT', 2500); return YT.ready; }
@@ -564,15 +565,16 @@ function drawTime() {
   const cv = $('#timecv'), c = cv.getContext('2d');
   const has = !!S.track && !S.stopped;
   const blinkOff = has && S.paused && Math.floor(performance.now() / 500) % 2;
-  const ms = S.remaining ? S.dur - curPos() : curPos();
+  const left = S.remaining && S.dur > 0;   // (time left: only for something with a length)
+  const ms = left ? S.dur - curPos() : curPos();
   const sec = Math.max(0, Math.floor(ms / 1000)), m = Math.min(99, Math.floor(sec / 60)), s = sec % 60;
   const lit = has && !blinkOff;
-  const key = `${m}:${s}:${lit}:${S.remaining}`;
+  const key = `${m}:${s}:${lit}:${left}`;
   if (key === lastTimeKey) return; // nothing changed: no repaint
   lastTimeKey = key;
-  if (skinTime(c, m, s, lit, S.remaining)) return;   // (a skin: its own digits)
+  if (skinTime(c, m, s, lit, left)) return;   // (a skin: its own digits)
   c.clearRect(0, 0, cv.width, cv.height);
-  c.fillStyle = lit && S.remaining ? '#00e000' : '#0b2a0b'; c.fillRect(1, 7, 5, 2);
+  c.fillStyle = lit && left ? '#00e000' : '#0b2a0b'; c.fillRect(1, 7, 5, 2);
   const str = String(m).padStart(2, '0') + String(s).padStart(2, '0');
   [8, 20, 35, 47].forEach((x, i) => digit(c, x, str[i], lit));
   c.fillStyle = lit ? '#00e000' : '#0b2a0b'; c.fillRect(31, 4, 2, 2); c.fillRect(31, 10, 2, 2);
@@ -6233,7 +6235,8 @@ function setupMini() {
 }
 function drawMini(now) {
   const has = !!S.track && !S.stopped;
-  const ms = S.remaining ? S.dur - curPos() : curPos();
+  const left = S.remaining && S.dur > 0;   // (time left: only for something with a length)
+  const ms = left ? S.dur - curPos() : curPos();
   const t = has ? (S.remaining ? '-' : '') + fmt(Math.max(0, ms)) : '';
   if (MINI.timeKey !== t) { MINI.timeKey = t; setPx($('#mini-time'), t); }
   $('#mini-time').style.visibility = has && S.paused && Math.floor(now / 500) % 2 ? 'hidden' : '';
