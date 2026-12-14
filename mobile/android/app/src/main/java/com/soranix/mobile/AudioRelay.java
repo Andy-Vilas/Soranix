@@ -36,6 +36,8 @@ final class AudioRelay {
     private static final java.util.concurrent.ThreadPoolExecutor POOL = new java.util.concurrent.ThreadPoolExecutor(
             0, MOST, 60, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.SynchronousQueue<>(),
             r -> { Thread t = new Thread(r, "relay"); t.setDaemon(true); return t; });
+    /** How many connection threads the relay has now (at most MOST). */
+    static int threads() { return POOL.getPoolSize(); }
     /** The page that may read the relay's answers: Soranix's own (capacitor.config.json). */
     static final String ORIGIN = "https://127.0.0.1";
     /** The first part of every address: 128 random bits, new each time the app starts. */

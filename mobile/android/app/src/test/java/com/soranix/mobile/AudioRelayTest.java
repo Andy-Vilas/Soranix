@@ -373,8 +373,9 @@ public class AudioRelayTest {
         try {
             for (int i = 0; i < AudioRelay.MOST + 10; i++) idle.add(new Socket("127.0.0.1", port));
             Thread.sleep(300);
-            long relays = Thread.getAllStackTraces().keySet().stream().filter(t -> t.getName().equals("relay")).count();
-            assertTrue(relays + " relay threads", relays <= AudioRelay.MOST);
+            // (this relay's own threads: another test's relay, in Robolectric's sandbox, has its own)
+            assertTrue(AudioRelay.threads() + " relay threads", AudioRelay.threads() <= AudioRelay.MOST);
+            assertTrue("it did take them up", AudioRelay.threads() >= AudioRelay.MOST - 1);
         } finally {
             for (Socket s : idle) s.close();
         }
