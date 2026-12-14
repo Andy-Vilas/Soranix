@@ -86,6 +86,25 @@ final class AudioRelay {
         }
     }
 
+    /** Whether a server is on this phone or a private network (home, carrier, link-local): a
+     *  public server's redirect may not lead there. A name that can't be looked up counts as
+     *  private. (Tests replace it, to have a stand-in server count as public.) */
+    static java.util.function.Predicate<String> isPrivateHost = AudioRelay::privateHost;
+    static boolean privateHost(String host) {
+        try {
+            for (InetAddress a : InetAddress.getAllByName(host)) {
+                byte[] b = a.getAddress();
+                if (a.isLoopbackAddress() || a.isAnyLocalAddress() || a.isSiteLocalAddress() || a.isLinkLocalAddress()
+                        || (b.length == 16 && (b[0] & 0xfe) == 0xfc)                          // fc00::/7, IPv6's home networks
+                        || (b.length == 4 && (b[0] & 0xff) == 100 && (b[1] & 0xc0) == 64))   // 100.64.0.0/10, carriers'
+                    return true;
+            }
+            return false;
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
     static boolean allowed(URL u) {
         String h = u.getHost().toLowerCase(Locale.ROOT);
         String hp = u.getPort() > 0 ? h + ":" + u.getPort() : h;
@@ -188,6 +207,9 @@ final class AudioRelay {
             if (!allowed(target)) { out.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1)); return; }
             // redirects followed here, http to https too (Java won't on its own; radio stations'
             // links often move on like that): where an allowed link leads is allowed
+            // (a public server's redirect into this phone or the home network: refused; your own
+            //  server at home may send it elsewhere at home)
+            final boolean fromPrivate = isPrivateHost.test(target.getHost());
             HttpURLConnection c;
             int code;
             for (int hop = 0; ; hop++) {
@@ -202,6 +224,10 @@ final class AudioRelay {
                 URL next = new URL(target, to);
                 if (!"https".equals(next.getProtocol()) && !"http".equals(next.getProtocol())) break;
                 c.disconnect();
+                if (!fromPrivate && !allowed(next) && isPrivateHost.test(next.getHost())) {
+                    out.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
+                    return;
+                }
                 target = next;
             }
             StringBuilder h = new StringBuilder();

@@ -88,7 +88,8 @@ public class AudioRelayTest {
     @BeforeClass public static void startRelay() throws Exception { port = AudioRelay.start(); }
     private final List<Upstream> servers = new ArrayList<>();
     @After public void stopServers() throws Exception {
-        for (Upstream u : servers) { u.close(); AudioRelay.extraHosts.remove(u.hostPort()); }
+        for (Upstream u : servers) { u.close(); AudioRelay.extraHosts.remove(u.hostPort()); AudioRelay.extraHosts.remove("localhost:" + u.server.getLocalPort()); }
+        AudioRelay.isPrivateHost = AudioRelay::privateHost;
     }
     Upstream upstream(Function<Map<String, String>, String> answer, boolean allow) throws Exception {
         Upstream u = new Upstream(answer);
@@ -300,6 +301,42 @@ public class AudioRelayTest {
     @Test public void thePagesAddressCarriesTheSecret() throws Exception {
         assertEquals("http://127.0.0.1:" + port + "/" + AudioRelay.SECRET, AudioRelay.base());
         assertTrue("128 random bits, as hex", AudioRelay.SECRET.matches("[0-9a-f]{32}"));
+    }
+
+    /** #3: a public server (a radio station's) may not send the relay into the phone or the home
+     *  network. (Here "localhost" stands for a public server, 127.0.0.1 for the home network.) */
+    @Test public void refusesARedirectFromAPublicServerIntoThePrivateNetwork() throws Exception {
+        AudioRelay.isPrivateHost = h -> !h.equals("localhost");
+        Upstream router = upstream(r -> ok("router admin page"), false);
+        Upstream station = upstream(r -> redirect(router.base() + "/admin"), false);
+        AudioRelay.extraHosts.add("localhost:" + station.server.getLocalPort());
+        Answer a = ask("GET", relayPath("http://localhost:" + station.server.getLocalPort() + "/listen"));
+        assertEquals(403, a.code());
+        assertTrue("the home network was never asked", router.asked.isEmpty());
+    }
+
+    /** #3: from one public server to another (radio stations do): still followed. */
+    @Test public void followsARedirectFromAPublicServerToAnotherPublicOne() throws Exception {
+        AudioRelay.isPrivateHost = h -> false;
+        Upstream cdn = upstream(r -> ok("the-stream"), false);
+        Upstream station = upstream(r -> redirect("http://localhost:" + cdn.server.getLocalPort() + "/live"), true);
+        assertEquals("the-stream", ask("GET", relayPath(station.base() + "/listen")).body);
+    }
+
+    /** #3: your own server at home may send the relay elsewhere at home (the test above,
+     *  followsRedirects, is that: from 127.0.0.1 to 127.0.0.1). */
+
+    /** #3: which addresses are this phone's or a private network's (no name lookups for these). */
+    @Test public void privateAddresses() {
+        for (String h : new String[]{"127.0.0.1", "10.0.0.5", "172.16.3.4", "192.168.1.20", "169.254.10.1", "100.64.0.1", "0.0.0.0", "::1", "fd12:3456::1", "fe80::1"})
+            assertTrue(h, AudioRelay.privateHost(h));
+        for (String h : new String[]{"8.8.8.8", "151.101.1.1", "172.32.0.1", "100.128.0.1", "2001:4860:4860::8888"})
+            assertFalse(h, AudioRelay.privateHost(h));
+    }
+
+    /** #3: a name that can't be looked up counts as private (refused, not guessed at). */
+    @Test public void anUnknownNameCountsAsPrivate() {
+        assertTrue(AudioRelay.privateHost("no-such-host.invalid"));
     }
 
     /** #6: "bytes=-500" is the last 500 bytes, not the first. */

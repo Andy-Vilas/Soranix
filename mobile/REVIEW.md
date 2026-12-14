@@ -31,7 +31,7 @@ with the commit that fixed it.
 - [x] **2. Remote debugging is always on** *Fixed: left to Capacitor, on in debug builds only; a test keeps it so. Android only (the desktop's debugger needs SORANIX_DEBUG=1).* (`webContentsDebuggingEnabled: true` in
   `capacitor.config.json`). Anyone with the phone on USB can read the page and its sign-ins
   (Spotify, YouTube Music, Plex...). Should be for debug builds only.
-- [ ] **3. The relay follows any redirect.** An allowed address (a radio station's) can send it on
+- [x] **3. The relay follows any redirect.** *Fixed: a public server's redirect into this phone or a private network (home, carrier, link-local; a name that can't be looked up counts as private) is refused; your own server at home may still redirect within it; public to public still followed. 4 tests. Limit: the name is looked up again to connect, so a server changing its DNS answer in between (rebinding) isn't caught. Android only (the desktop has no relay).* An allowed address (a radio station's) can send it on
   to any http(s) address, your home network's too, and the relay fetches it. Refuse private
   addresses after a redirect.
 - [ ] **4. Backups** (`allowBackup="true"`) copy the page's storage (sign-ins) into Android's
