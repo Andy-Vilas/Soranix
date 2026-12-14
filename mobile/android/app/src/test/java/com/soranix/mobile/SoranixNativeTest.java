@@ -23,6 +23,9 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 
+import com.getcapacitor.PermissionState;
+import android.provider.MediaStore;
+
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -36,9 +39,10 @@ public class SoranixNativeTest {
 
     /** A call from the page: its answer kept (resolved, or the reason it was refused). */
     static final class Call extends PluginCall {
-        JSObject answer; String refused; boolean done;
+        volatile JSObject answer; volatile String refused; volatile boolean done;
+        final java.util.List<JSObject> answers = new java.util.concurrent.CopyOnWriteArrayList<>();   // (a listener's: every event)
         Call(String method, JSObject data) { super(null, "SoranixNative", "cb", method, data); }
-        @Override public void resolve(JSObject data) { answer = data == null ? new JSObject() : data; done = true; }
+        @Override public void resolve(JSObject data) { answer = data == null ? new JSObject() : data; answers.add(answer); done = true; }
         @Override public void resolve() { resolve(null); }
         @Override public void reject(String msg, String code, Exception ex, JSObject data) { refused = msg; done = true; }
     }
@@ -198,6 +202,119 @@ public class SoranixNativeTest {
         Call c = call("forget", "name", "file:x.json");
         plugin.forget(c);
         assertTrue(c.done);
+    }
+
+    // ---------------------------------------------------------------- waiting for a thread's answer
+    static void waitFor(Call c) throws Exception {
+        for (int i = 0; i < 200 && !c.done; i++) Thread.sleep(25);
+        assertTrue(c.getMethodName() + " answered", c.done);
+    }
+    SoranixNative allowed(String alias, PermissionState state) {
+        SoranixNative spy = spy(plugin);
+        doReturn(state).when(spy).getPermissionState(alias);
+        return spy;
+    }
+
+    // ---------------------------------------------------------------- the phone's music (permission given)
+
+    @Test public void thePhonesMusicWithTheRelaysAddress() throws Exception {
+        PhoneMusicTest.Media.songs.clear();
+        PhoneMusicTest.Media.songs.add(PhoneMusicTest.song(41, "Feeling Good", "Nina Simone", "X", 0, 1000, 1, 1965, "/storage/emulated/0/Music/a.mp3", "audio/mpeg", 0));
+        Robolectric.setupContentProvider(PhoneMusicTest.Media.class, MediaStore.AUTHORITY);
+        Call c = call("phoneMusic");
+        allowed("music", PermissionState.GRANTED).phoneMusic(c);
+        waitFor(c);
+        assertNull(c.refused);
+        assertEquals("Feeling Good", c.answer.getJSONArray("tracks").getJSONObject(0).getString("title"));
+        assertEquals("the relay serves the songs (and its secret)", AudioRelay.base(), c.answer.getString("base"));
+    }
+
+    @Test public void thePhonesMusicRefusedSaysWhereToAllowIt() throws Exception {
+        SoranixNative p = allowed("music", PermissionState.DENIED);
+        Call c = call("phoneMusic");
+        java.lang.reflect.Method m = SoranixNative.class.getDeclaredMethod("phoneMusicAllowed", PluginCall.class);
+        m.setAccessible(true);
+        m.invoke(p, c);
+        assertTrue(c.refused, c.refused.contains("Android settings > Apps > Soranix > Permissions"));
+    }
+
+    // ---------------------------------------------------------------- Spotify Premium's meter and equalizer
+
+    @Test public void theMeterAllowedButAndroidsVisualizerFailingSaysWhy() {
+        Call c = call("meterStart");
+        allowed("microphone", PermissionState.GRANTED).meterStart(c);
+        assertFalse(c.answer.getBool("on"));
+        assertNotNull("why, for the page's log", c.answer.getString("why"));
+        Call stop = call("meterStop");
+        plugin.meterStop(stop);
+        assertTrue(stop.done);
+    }
+
+    @Test public void theMeterRefusedIsRememberedAsDenied() throws Exception {
+        SoranixNative p = allowed("microphone", PermissionState.DENIED);
+        Call c = call("meterStart");
+        java.lang.reflect.Method m = SoranixNative.class.getDeclaredMethod("meterAllowed", PluginCall.class);
+        m.setAccessible(true);
+        m.invoke(p, c);
+        assertFalse(c.answer.getBool("on"));
+        assertEquals("denied", c.answer.getString("why"));
+    }
+
+    @Test public void theEqualizerOffAndOn() throws Exception {
+        Call off = call("outputEq", "on", false, "pre", 0, "bands", new com.getcapacitor.JSArray(new double[]{ 1, 2, 3 }));
+        plugin.outputEq(off);
+        assertEquals("off", off.answer.getString("bands"));
+        Call on = call("outputEq", "on", true, "pre", 2, "bands", new com.getcapacitor.JSArray(new double[]{ 1, 2 }));
+        plugin.outputEq(on);
+        // (Android's own equalizer isn't there in these tests: the page is told why)
+        assertTrue(on.done);
+        if (on.refused != null) assertTrue(on.refused, on.refused.startsWith("Equalizer: "));
+    }
+
+    // ---------------------------------------------------------------- kept secrets, the song on air
+
+    @Test public void aSecretThatCantBeLockedSaysSo() {
+        Call c = call("keep", "name", "file:navidrome.json", "value", "{}");
+        plugin.keep(c);
+        // (no Android keystore in these tests: on a phone it locks it)
+        assertTrue(c.done);
+        if (c.refused != null) assertTrue(c.refused, c.refused.startsWith("Could not lock it"));
+    }
+
+    @Test public void theSongOnAirOfAStationThatIsntThere() throws Exception {
+        Call c = call("icyTitle", "url", "http://127.0.0.1:1/nothing");
+        plugin.icyTitle(c);
+        waitFor(c);
+        assertEquals("", c.answer.getString("title"));
+    }
+
+    // ---------------------------------------------------------------- events for the page
+
+    Call listen(String event) {
+        Call l = call("addListener", "eventName", event);
+        plugin.addListener(l);
+        return l;
+    }
+
+    @Test public void theLockScreensButtonsReachThePage() throws Exception {
+        Call l = listen("media");
+        PlaybackService.listener.onAction("seekto", 61500);
+        assertEquals("seekto", l.answers.get(0).getString("action"));
+        assertEquals(61500, (long) l.answers.get(0).getLong("seekMs"));
+    }
+
+    @Test public void theHiddenPagesNewsReachesThePage() throws Exception {
+        Call nav = listen("hiddenNav"), audio = listen("hiddenAudio");
+        plugin.hiddenOpen(call("hiddenOpen", "name", "ytm", "url", "https://music.youtube.com/", "ua", "", "start", ""));
+        idle();
+        WebView w = hiddenView();
+        shadowOf(w).getWebViewClient().onPageFinished(w, "https://music.youtube.com/");
+        JSObject e = nav.answers.get(nav.answers.size() - 1);
+        assertEquals("ytm", e.getString("name"));
+        assertTrue(e.getBool("loaded"));
+        Object bridge = shadowOf(w).getJavascriptInterface("SxHidden");
+        bridge.getClass().getMethod("audio", String.class).invoke(bridge, "AAEC");
+        assertEquals("AAEC", audio.answers.get(0).getString("data"));
     }
 
     // ---------------------------------------------------------------- the hidden pages
