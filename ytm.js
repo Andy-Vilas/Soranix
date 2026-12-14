@@ -550,6 +550,7 @@ const ytPlayer = {
         album: { name: item?.album || st.album || '', uri: '', images: item?.imgLarge ? [{ url: item.imgLarge, width: 544 }] : big ? [{ url: big.url, width: big.size }] : [] },
       } },
     };
+    if (YT.svc === 'rb' && typeof rbOnAir === 'function') rbOnAir(YT.last.track_window.current_track, sid);   // (Radio: the song on air)
     return YT.last;
   },
 };

@@ -7031,7 +7031,7 @@ function osMedia(changed) {
   if (!('mediaSession' in navigator)) return;
   const ms = navigator.mediaSession, t = S.track;
   if (!t) { if (OSM.key) { OSM.key = ''; ms.metadata = null; ms.playbackState = 'none'; OSM.el?.pause(); } return; }
-  const key = t.uri;
+  const key = t.uri + '|' + t.name;   // (a radio station's song on air changes under the same uri)
   if (changed || key !== OSM.key) {
     OSM.key = key;
     ms.metadata = new MediaMetadata({
