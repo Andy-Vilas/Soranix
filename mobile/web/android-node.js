@@ -177,7 +177,9 @@
   let rbP = null;
   window.sxRelay = url => viaRelay(url, true);
   window.desktop.rbapi = async (fn, args) => {
-    const call = await (rbP ||= loadMain('radio-main.js', 'rbapi', ['radio.json']));
+    // (the song on air, read from the stream in Java: the page can't read a live stream bit by bit)
+    const call = await (rbP ||= loadMain('radio-main.js', 'rbapi', ['radio.json'],
+      (exports, ipcMain, app) => exports.register(ipcMain, app, { icyTitle: url => N().icyTitle({ url }).then(r => r.title || '') })));
     if (fn !== 'stream') return call(fn, args);
     const s = await call.handlers.rbapi(null, fn, args);
     return { ...s, url: s.hls ? s.url : await viaRelay(s.url, true), track: await fixLinks(s.track, fn, true) };

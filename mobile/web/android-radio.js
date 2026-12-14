@@ -40,6 +40,7 @@
       a.src = s.url;
     }
     await a.play().catch(e => { if (!/interrupted|aborted/i.test(e.message)) throw e; });
+    if (typeof rbStarted === 'function') rbStarted();   // (radio.js: the song on air)
     return true;
   };
 })();

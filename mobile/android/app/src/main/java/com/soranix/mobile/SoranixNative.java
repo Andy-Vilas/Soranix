@@ -311,6 +311,19 @@ public class SoranixNative extends Plugin {
         }
     }
 
+    /** The song on air on a radio station, from its stream (IcyTitle): { title }, "" if none. On a
+     *  thread of its own: reading the stream takes up to a few seconds. */
+    @PluginMethod
+    public void icyTitle(PluginCall call) {
+        String u = call.getString("url", "");
+        new Thread(() -> {
+            JSObject r = new JSObject();
+            try { r.put("title", IcyTitle.read(u, 8000)); }
+            catch (Exception e) { r.put("title", ""); }
+            call.resolve(r);
+        }, "icy-title").start();
+    }
+
     /** A server the player has links to (your Navidrome or Plex server): the relay may fetch from it. */
     @PluginMethod
     public void relayAllow(PluginCall call) {

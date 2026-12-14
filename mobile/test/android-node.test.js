@@ -260,3 +260,46 @@ test('Navidrome (real navidrome-main.js): signed in again after the app restarts
   assert.equal(await again.window.desktop.ndapi('signedIn', []), true);
   assert.equal((await again.window.desktop.ndapi('account', [])).name, 'jo');
 });
+
+// ---------------------------------------------------------------- Radio's song on air (the real radio-main.js)
+
+// Radio Browser's API, as much as stream() asks: the station's click address and its details
+function radioBrowser(station) {
+  return req => {
+    const u = req.url;
+    if (u.includes('/json/url/')) return { status: 200, data: JSON.stringify({ ok: true, url: station.url, name: station.name }) };
+    if (u.includes('/json/stations/byuuid')) return { status: 200, data: JSON.stringify([{ stationuuid: 'st-1', name: station.name, url_resolved: station.url, hls: station.hls ? 1 : 0, country: 'NL' }]) };
+    return { status: 200, data: '[]' };
+  };
+}
+
+test('Radio (real radio-main.js): the song on air, read in Java from the station\'s own stream', async () => {
+  const p = page({ http: radioBrowser({ name: 'Jazz FM', url: 'http://ice.test/jazz.mp3' }), native: { icyTitle: ({ url }) => ({ title: url === 'http://ice.test/jazz.mp3' ? 'Nina Simone - Feeling Good' : '' }) } }).load('android-node.js');
+  await p.window.desktop.rbapi('stream', ['st-1']);
+  assert.equal(JSON.stringify(await p.window.desktop.rbapi('nowPlaying', ['st-1'])), '{"artist":"Nina Simone","title":"Feeling Good"}');
+  assert.equal(p.called('icyTitle')[0].url, 'http://ice.test/jazz.mp3', 'the station\'s own address, not the relay\'s');
+});
+
+test('Radio: the station\'s own name, an ad, or nothing in its stream is no song', async () => {
+  for (const title of ['Jazz FM - Smooth jazz all day', 'ADVERT', '']) {
+    const p = page({ http: radioBrowser({ name: 'Jazz FM', url: 'http://ice.test/a.mp3' }), native: { icyTitle: () => ({ title }) } }).load('android-node.js');
+    await p.window.desktop.rbapi('stream', ['st-1']);
+    assert.equal(await p.window.desktop.rbapi('nowPlaying', ['st-1']), null, JSON.stringify(title));
+  }
+});
+
+test('Radio: an HLS station, or one not being played, has no song to read', async () => {
+  const p = page({ http: radioBrowser({ name: 'BBC', url: 'https://hls.test/live.m3u8', hls: true }), native: { icyTitle: () => ({ title: 'x - y' }) } }).load('android-node.js');
+  await p.window.desktop.rbapi('stream', ['st-1']);
+  assert.equal(await p.window.desktop.rbapi('nowPlaying', ['st-1']), null);
+  assert.equal(await p.window.desktop.rbapi('nowPlaying', ['never-played']), null);
+  assert.equal(p.called('icyTitle').length, 0);
+});
+
+test('Radio: the stream is read at most every 15 s', async () => {
+  const p = page({ http: radioBrowser({ name: 'X', url: 'http://ice.test/a.mp3' }), native: { icyTitle: () => ({ title: 'A - B' }) } }).load('android-node.js');
+  await p.window.desktop.rbapi('stream', ['st-1']);
+  await p.window.desktop.rbapi('nowPlaying', ['st-1']);
+  await p.window.desktop.rbapi('nowPlaying', ['st-1']);
+  assert.equal(p.called('icyTitle').length, 1);
+});
