@@ -130,8 +130,7 @@ Media keys and the system's now-playing controls work on all three.
 
 1. Go to <https://developer.spotify.com/dashboard>, log in and click **Create app**.
    - Name and description: anything you like.
-   - **Redirect URI**: `http://127.0.0.1:8888/` (exactly like this), then **Add**.
-   - Tick **Web API** and **Web Playback SDK**, then save.
+   - **Redirect URI**: `http://127.0.0.1:8888/` (exactly like this, with the `/` at the end), then **Add**, then **Save**. There's nothing else to tick: older guides mention Web API and Web Playback SDK boxes, which the dashboard no longer has.
 2. In the app, open **User Management** and add the name and email of every Spotify account you'll sign in to Soranix with, your own included. Spotify refuses any account that isn't on this list ("The user is not registered for this application", a 403 error).
 3. Open the app's **Settings** and copy the **Client ID**.
 4. Start Soranix, paste the Client ID in the library window and click **Connect**. You log in on Spotify's own page; Soranix never sees your password. If the page goes straight to **Agree** with an account you didn't mean, click **Not you?** to sign in with another.
