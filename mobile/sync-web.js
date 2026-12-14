@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path');
 // (SORANIX_WWW: somewhere else, for the tests: test/www.test.js)
 const ROOT = path.join(__dirname, '..'), OUT = process.env.SORANIX_WWW || path.join(__dirname, 'www');
-const FILES = ['ytm-bridge.js', 'soundcloud-main.js', 'navidrome-main.js', 'plex-main.js', 'radio-main.js', 'eq-frame.js', 'pandora-core.js', 'index.html', 'i18n.js', 'app.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'radio.js', 'pandora.js',
+const FILES = ['ytm-bridge.js', 'soundcloud-main.js', 'navidrome-main.js', 'plex-main.js', 'radio-main.js', 'eq-frame.js', 'pandora-core.js', 'index.html', 'i18n.js', 'app.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'plex.js', 'radio.js', 'pandora.js',
   'import-dl.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json'];
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });

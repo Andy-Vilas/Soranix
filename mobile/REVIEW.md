@@ -1,5 +1,7 @@
 # Android review: findings to work through
 
+Each item says whether the desktop app has the same bug (**Desktop too**) or not.
+
 From a review of the Android build (December 2026). Worked on one at a time; each is ticked off
 with the commit that fixed it.
 
@@ -39,7 +41,7 @@ with the commit that fixed it.
 
 ## Robustness
 
-- [ ] **6. The relay's seeking**: `bytes=-500` (the last 500 bytes) gives the first ones instead;
+- [x] **6. The relay's seeking** *Fixed: the last N bytes, 416 past the end or for nonsense; 7 range tests. **Desktop too** (`main.js` lfServe): `bytes=-N` gives the first bytes there as well (past the end is already 416).*: `bytes=-500` (the last 500 bytes) gives the first ones instead;
   a start past the end gives a negative length (should be 416).
 - [ ] **7. A thread for every relay connection, no limit**: skipping fast through a stream's
   pieces could pile them up. A small thread pool.
@@ -51,7 +53,7 @@ with the commit that fixed it.
 - [ ] **11. Spotify and YouTube Music run their real web players in hidden pages**: when those
   sites change, it breaks quietly. Something should notice and say so.
 
-- [ ] **16. Plex's page code isn't in the app.** `sync-web.js` leaves `plex.js` out, so Plex's
+- [x] **16. Plex's page code isn't in the app.** *Fixed: `plex.js` is packed (Android only). Still to try Plex on a device.* `sync-web.js` leaves `plex.js` out, so Plex's
   library (songs, albums, playlists) can't work on Android; only the sign-in part (`pxapi`) is
   there. Found by the new page check (`test/www.test.js`).
 

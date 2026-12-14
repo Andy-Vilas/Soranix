@@ -19,13 +19,12 @@ const local = u => !/^(https?:|data:|blob:|\/\/|#)/.test(u);
 test('every script and style the page names is in the app', () => {
   const named = [...html.matchAll(/<(?:script[^>]*\ssrc|link[^>]*\shref)="([^"]+)"/g)].map(m => m[1].split('?')[0]).filter(local);
   assert.ok(named.length > 10, 'the page names its files');
-  const missing = named.filter(f => !fs.existsSync(path.join(OUT, f)) && !KNOWN_MISSING.includes(f));
+  const missing = named.filter(f => !fs.existsSync(path.join(OUT, f)));
   assert.deepEqual(missing, []);
 });
 
-// known bugs (mobile/REVIEW.md): failing for now (todo), not failing the run; the fix empties this
-const KNOWN_MISSING = ['plex.js'];
-test('Plex\'s page (plex.js) is in the app', { todo: 'REVIEW.md #16: sync-web.js leaves plex.js out' }, () => {
+// (REVIEW.md #16: it was left out, and Plex's library couldn't work on Android)
+test('Plex\'s page (plex.js) is in the app', () => {
   assert.ok(fs.existsSync(path.join(OUT, 'plex.js')));
 });
 
