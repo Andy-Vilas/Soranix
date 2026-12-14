@@ -57,8 +57,13 @@ test('songOnAir: a title without an artist is a title', () => {
 });
 
 test('songOnAir: the station\'s own name or slogan, an ad, or nothing is no song', () => {
-  for (const raw of ['Jazz FM', 'JAZZ FM - the best jazz', 'jazzfm', 'Advert: buy', 'Commercial break', '', '  ', null])
+  for (const raw of ['Jazz FM', 'JAZZ FM - the best jazz', 'jazzfm', 'Advert: buy', 'Commercial break', 'STOP_AD_BREAK', 'AD BREAK', 'Ad-break 2', 'Spot 12', '', '  ', null])
     assert.equal(songOnAir(raw, 'Jazz FM'), null, JSON.stringify(raw));
+});
+
+test('songOnAir: a song that only looks like an ad is a song', () => {
+  assert.deepEqual(songOnAir('Spotlight - Broken Bread', 'Jazz FM'), { artist: 'Spotlight', title: 'Broken Bread' });
+  assert.deepEqual(songOnAir('Juice WRLD - Bad Breaks', 'Jazz FM'), { artist: 'Juice WRLD', title: 'Bad Breaks' });
 });
 
 test('songOnAir: titles in other alphabets aren\'t taken for empty', () => {

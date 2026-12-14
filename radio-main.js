@@ -20,7 +20,7 @@ function songOnAir(raw, stationName) {
   raw = String(raw || '').trim();
   const flat = x => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   const t = flat(raw), name = flat(stationName);
-  if (!t || (name && (t.includes(name) || name.includes(t))) || /^(advert|commercial|ad break|spot)/i.test(raw)) return null;
+  if (!t || (name && (t.includes(name) || name.includes(t))) || /^(advert|commercial|spot(?![\p{L}\p{N}]))/iu.test(raw) || /(^|[^\p{L}\p{N}])ad[ _-]?break([^\p{L}\p{N}]|$)/iu.test(raw)) return null;
   const m = /^(.+?)\s+[-–—]\s+(.+)$/.exec(raw);
   return m ? { artist: m[1].trim(), title: m[2].trim() } : { artist: '', title: raw };
 }

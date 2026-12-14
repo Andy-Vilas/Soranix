@@ -6240,7 +6240,7 @@ function drawMini(now) {
   const has = !!S.track && !S.stopped;
   const left = S.remaining && S.dur > 0;   // (time left: only for something with a length)
   const ms = left ? S.dur - curPos() : curPos();
-  const t = has ? (S.remaining ? '-' : '') + fmt(Math.max(0, ms)) : '';
+  const t = has ? (left ? '-' : '') + fmt(Math.max(0, ms)) : '';
   if (MINI.timeKey !== t) { MINI.timeKey = t; setPx($('#mini-time'), t); }
   $('#mini-time').style.visibility = has && S.paused && Math.floor(now / 500) % 2 ? 'hidden' : '';
   const box = $('#mini-marq'), span = $('#mini-text');
