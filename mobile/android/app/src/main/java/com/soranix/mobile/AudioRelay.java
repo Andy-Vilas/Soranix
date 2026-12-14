@@ -27,6 +27,15 @@ import java.util.Locale;
  */
 final class AudioRelay {
     private static ServerSocket server;
+    /** The most connections handled at once (the page's player and pictures need about 6). */
+    static final int MOST = 24;
+    /** How long a connection may take to say what it wants (ms): the page asks at once. */
+    static final int REQUEST_WAIT_MS = 5000;
+    // (threads made as needed, up to MOST, and let go after a minute unused; none queued: past
+    //  MOST, "busy")
+    private static final java.util.concurrent.ThreadPoolExecutor POOL = new java.util.concurrent.ThreadPoolExecutor(
+            0, MOST, 60, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.SynchronousQueue<>(),
+            r -> { Thread t = new Thread(r, "relay"); t.setDaemon(true); return t; });
     /** The page that may read the relay's answers: Soranix's own (capacitor.config.json). */
     static final String ORIGIN = "https://127.0.0.1";
     /** The first part of every address: 128 random bits, new each time the app starts. */
@@ -52,7 +61,20 @@ final class AudioRelay {
             while (true) {
                 try {
                     Socket s = server.accept();
-                    new Thread(() -> handle(s), "relay").start();
+                    try {
+                        POOL.execute(() -> handle(s));
+                    } catch (java.util.concurrent.RejectedExecutionException busy) {
+                        try (Socket b = s) {
+                            b.getOutputStream().write("HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
+                            b.shutdownOutput();
+                            // (the request already sent, read: closed with it unread, the answer
+                            //  would be lost to a reset)
+                            InputStream in = b.getInputStream();
+                            in.skip(in.available());
+                        } catch (Exception ignored) {
+                            // (gone already)
+                        }
+                    }
                 } catch (Exception e) {
                     return;
                 }
@@ -176,7 +198,7 @@ final class AudioRelay {
 
     private static void handle(Socket s) {
         try (Socket sock = s) {
-            sock.setSoTimeout(30000);
+            sock.setSoTimeout(REQUEST_WAIT_MS);   // (the request, at once; then up to 30 s for the music)
             BufferedReader in = new BufferedReader(new InputStreamReader(sock.getInputStream(), StandardCharsets.ISO_8859_1));
             String first = in.readLine();
             if (first == null) return;
@@ -185,6 +207,7 @@ final class AudioRelay {
                 int c = line.indexOf(':');
                 if (c > 0 && line.substring(0, c).trim().equalsIgnoreCase("range")) range = line.substring(c + 1).trim();
             }
+            sock.setSoTimeout(30000);
             OutputStream out = sock.getOutputStream();
             String[] parts = first.split(" ");
             if (parts.length < 2) return;

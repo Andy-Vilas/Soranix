@@ -339,6 +339,47 @@ public class AudioRelayTest {
         assertTrue(AudioRelay.privateHost("no-such-host.invalid"));
     }
 
+    /** #7: connections that send nothing (or too many at once) can't tie up the relay without
+     *  end: past its limit it says it's busy, and once they're gone it answers again. */
+    @Test public void tooManyConnectionsAtOnceAreToldItsBusy() throws Exception {
+        Upstream u = upstream(r -> ok("song"), true);
+        List<Socket> idle = new ArrayList<>();
+        try {
+            for (int i = 0; i < AudioRelay.MOST; i++) idle.add(new Socket("127.0.0.1", port));
+            Thread.sleep(300);   // (all taken up, waiting for a request line that doesn't come)
+            assertEquals(503, ask("GET", relayPath(u.base() + "/a.mp3")).code());
+        } finally {
+            for (Socket s : idle) s.close();
+        }
+        Answer a = null;
+        for (int i = 0; i < 50; i++) { Thread.sleep(100); a = ask("GET", relayPath(u.base() + "/a.mp3")); if (a.code() == 200) break; }
+        assertEquals("answers again once they've gone", 200, a.code());
+    }
+
+    /** #7: a connection that asks for nothing is let go after a few seconds, not kept 30. */
+    @Test public void aConnectionThatAsksNothingIsLetGo() throws Exception {
+        try (Socket s = new Socket("127.0.0.1", port)) {
+            s.setSoTimeout(AudioRelay.REQUEST_WAIT_MS + 3000);
+            long t0 = System.currentTimeMillis();
+            assertEquals("closed by the relay", -1, s.getInputStream().read());
+            long took = System.currentTimeMillis() - t0;
+            assertTrue(took + " ms", took >= AudioRelay.REQUEST_WAIT_MS - 200 && took < AudioRelay.REQUEST_WAIT_MS + 2000);
+        }
+    }
+
+    /** #7: the relay never runs more than its limit of connections at once. */
+    @Test public void neverMoreThanItsLimitOfThreads() throws Exception {
+        List<Socket> idle = new ArrayList<>();
+        try {
+            for (int i = 0; i < AudioRelay.MOST + 10; i++) idle.add(new Socket("127.0.0.1", port));
+            Thread.sleep(300);
+            long relays = Thread.getAllStackTraces().keySet().stream().filter(t -> t.getName().equals("relay")).count();
+            assertTrue(relays + " relay threads", relays <= AudioRelay.MOST);
+        } finally {
+            for (Socket s : idle) s.close();
+        }
+    }
+
     /** #6: "bytes=-500" is the last 500 bytes, not the first. */
     @Test public void rangeOfTheLastBytes() {
         assertArrayEquals(new long[]{500, 999}, AudioRelay.byteRange("bytes=-500", 1000));

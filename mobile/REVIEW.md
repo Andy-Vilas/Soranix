@@ -43,7 +43,7 @@ with the commit that fixed it.
 
 - [x] **6. The relay's seeking** *Fixed: the last N bytes, 416 past the end or for nonsense; 7 range tests. **Desktop too** (`main.js` lfServe): `bytes=-N` gives the first bytes there as well (past the end is already 416).*: `bytes=-500` (the last 500 bytes) gives the first ones instead;
   a start past the end gives a negative length (should be 416).
-- [ ] **7. A thread for every relay connection, no limit**: skipping fast through a stream's
+- [x] **7. A thread for every relay connection, no limit** *Fixed: at most 24 at once (a pool), past that "503 busy" (the request read first, so the answer isn't lost to a reset); a connection that hasn't asked within 5 s is let go (it was 30). 3 tests. Android only (the desktop's server is Node's).*: skipping fast through a stream's
   pieces could pile them up. A small thread pool.
 - [x] **8. The page reloads itself forever** *Fixed: again after 0.3, 1 and 3 s, then no more (PageRetry, 3 tests); a real load starts the count again, the web view's error page doesn't. Android only.* when it fails to load (`MainActivity.onReceivedError`),
   with no pause or limit. Maybe related to the tablet's white screen.
