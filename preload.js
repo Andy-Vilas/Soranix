@@ -51,6 +51,8 @@ contextBridge.exposeInMainWorld('desktop', {
   rbapi: (fn, args) => ipcRenderer.invoke('rbapi', fn, args || []),
   // Pandora (pandora-main.js)
   pdapi: (fn, args) => ipcRenderer.invoke('pdapi', fn, args || []),
+  // TuneIn radio (tunein-main.js)
+  tiapi: (fn, args) => ipcRenderer.invoke('tiapi', fn, args || []),
   // Discord: the "Listening to ..." activity (app id of the service, and what to show; none = off)
   discord: (appId, activity) => ipcRenderer.invoke('discord', appId || '', activity || null),
   // Last.fm scrobbling: sign-in (start / finish), now playing and scrobbles, signed in main

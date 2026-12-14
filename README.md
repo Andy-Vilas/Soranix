@@ -1,13 +1,13 @@
 # Soranix
 
-**A classic-style desktop music player for Spotify (Premium or free), YouTube Music, SoundCloud, Pandora (USA), live internet radio, your own Plex or Navidrome server and your own music files. For Windows, and for Mac and Linux (test builds).**
-Skinned, dockable windows, a real playlist editor, MilkDrop-style visuals, synced lyrics, song comments in IRC style, playlists that mix songs from every service, downloads, English and Swedish, a Discord "Listening to" activity, Last.fm scrobbling, and a design built around one goal: use as few Spotify requests as possible, so you don't hit Spotify's cooldowns.
+**A classic-style desktop music player for Spotify (Premium or free), YouTube Music, SoundCloud, Pandora (USA), live internet radio, TuneIn stations and podcasts, your own Plex or Navidrome server and your own music files. For Windows, and for Mac and Linux (test builds).**
+Skinned, dockable windows, a real playlist editor, MilkDrop-style visuals, synced lyrics, song comments in IRC style, playlists that mix songs from every service, downloads, four languages (English, Swedish, Bahasa Melayu and Brazilian Portuguese), a Discord "Listening to" activity, Last.fm scrobbling, and a design built around one goal: use as few Spotify requests as possible, so you don't hit Spotify's cooldowns.
 
 **[Join the Soranix Discord](https://discord.gg/NGJ5wzVEd5)** for help, ideas and news.
 
 ![Soranix with its Classic skin: the player, equalizer and playlist on the left, the library with a YouTube Music search, Now Playing with the album cover, and the Visualizer window](docs/screenshots/hero.png)
 
-## One player, eight ways to listen
+## One player, nine ways to listen
 
 <p align="center"><img src="docs/screenshots/services.png" alt="Choose your music: Spotify, YouTube Music, SoundCloud, Navidrome, Plex, Radio, Pandora and Local player" width="440"></p>
 
@@ -41,6 +41,8 @@ Pick a service when Soranix starts, or switch with the logo on the player. Each 
 
 ![Soranix in Plex mode: the same windows in gold, with Discover showing album covers from a Plex server, and Now Playing with the cover and synced lyrics](docs/screenshots/plex.png)
 
+**TuneIn** (teal, new): live stations and podcasts. No account needed.
+
 **Pandora** (blue, new, USA only): your Pandora stations.
 
 ![Soranix in Pandora mode: the same windows in blue, with the stations listed in the library and one of them playing](docs/screenshots/pandora.png)
@@ -53,13 +55,13 @@ Pick a service when Soranix starts, or switch with the logo on the player. Each 
 
 ![Soranix wearing the Bento Classified skin](docs/screenshots/skin.png)
 
-**In your language:** Soranix speaks English and Swedish, and [you can add yours](#languages-and-translations).
+**In your language:** Soranix speaks English, Swedish, Bahasa Melayu and Brazilian Portuguese, and [you can add yours](#languages-and-translations).
 
 ![Soranix in Swedish](docs/screenshots/swedish.png)
 
 <sub>The Spotify, Local player, Navidrome, Plex, Pandora, mixed playlist, skin and Swedish pictures show made-up demo songs.</sub>
 
-> Unofficial, fan-made project. Not made, endorsed or supported by Spotify, YouTube, SoundCloud, Plex, Pandora, Navidrome, Radio Browser, Discord or Last.fm. "Spotify" is a trademark of Spotify AB; "YouTube Music" is a trademark of Google LLC; "SoundCloud" is a trademark of SoundCloud Global Limited & Co. KG; "Pandora" is a trademark of Pandora Media, LLC; "Discord" is a trademark of Discord Inc.; "Last.fm" is a trademark of Last.fm Ltd.
+> Unofficial, fan-made project. Not made, endorsed or supported by Spotify, YouTube, SoundCloud, Plex, Pandora, Navidrome, Radio Browser, TuneIn, Discord or Last.fm. "Spotify" is a trademark of Spotify AB; "YouTube Music" is a trademark of Google LLC; "SoundCloud" is a trademark of SoundCloud Global Limited & Co. KG; "Pandora" is a trademark of Pandora Media, LLC; "Discord" is a trademark of Discord Inc.; "Last.fm" is a trademark of Last.fm Ltd.
 
 ## Download
 
@@ -144,7 +146,7 @@ Spotify Premium mode needs **Spotify Premium** (Spotify's rule for playback in t
 
 **SoundCloud needs no setup either:** pick **SoundCloud**; searching, Discover and playing work right away. For your Likes and playlists, use **Sign in to SoundCloud** in the library: SoundCloud's own sign-in page opens in a window, and once you're in, Soranix keeps the login fresh by itself. SoundCloud's bot check sometimes refuses sign-ins from some networks; then use **Sign in with authorized token** instead: open soundcloud.com in Firefox or Chrome, signed in, press F12 and copy the value of the `oauth_token` cookie (Firefox: Storage > Cookies; Chrome: Application > Cookies), then paste it into Soranix. It stays on your PC, is only sent to SoundCloud, and lasts about a day; Log out removes it.
 
-**Radio needs no setup:** pick **Radio**. No account needed.
+**Radio and TuneIn need no setup:** pick **Radio** or **TuneIn**. No account needed.
 
 **Navidrome:** pick **Navidrome**, then enter your server's address, your user name and password. Works with any Subsonic / OpenSubsonic server. The password is never saved: Soranix keeps only a login token, encrypted on your PC.
 
@@ -180,7 +182,7 @@ Spotify Premium mode needs **Spotify Premium** (Spotify's rule for playback in t
 **Skins and equalizer**
 - Classic Winamp skins (`.wsz`): drop one in or pick it from the skin menu. The player, equalizer, playlist, library and every other window follow it. **Default skin** goes back.
 - **Built-in skins:** new installs start with the **Classic** skin. Also included: Classic Amber, Classic Cherry, Classic Emerald, Bento Classified and Nucleo NLog.
-- With a skin on, the logo keeps its service's color (green Spotify, red YouTube Music, orange SoundCloud, light blue Local player, violet Navidrome, orange and black Plex, mint green Radio, blue Pandora), and the library's and Now Playing's buttons wear the skin's colors.
+- With a skin on, the logo keeps its service's color (green Spotify, red YouTube Music, orange SoundCloud, light blue Local player, violet Navidrome, orange and black Plex, mint green Radio, teal TuneIn, blue Pandora), and the library's and Now Playing's buttons wear the skin's colors.
 - A 10-band **equalizer** with presets (Classical, Club, Dance, Full Bass and more), in its own window.
 
 **Visualizer window**
@@ -241,7 +243,7 @@ Spotify Premium mode needs **Spotify Premium** (Spotify's rule for playback in t
 
 **YouTube Music (in test)**
 - Pick a service at start, or switch any time with the logo. The whole skin turns red in YouTube Music mode.
-- **Your music services**: the first time Soranix starts (and after an update that adds a service) it asks which services you use. Only those show in Choose your music and in the logo's switch. Change them with **Edit services** in Choose your music, or in **Settings > Music service > Services to show**.
+- **Your music services**: the first time Soranix starts (and after an update that adds a service) it asks which services you use. Only those show in Choose your music and in the logo's switch. Change them with a **right-click on the logo** (tick or untick, the list stays open), with **Edit services** in Choose your music, or in **Settings > Music service > Services to show**.
 - Same windows and controls: playlist, Up Next, queue, Now Playing, lyrics, mini mode, media keys and hotkeys.
 - No ads. Discover (YouTube Music's picks for you), search with All / Songs / Videos / Albums / Artists / Playlists filters, Liked music and your playlists.
 - Always the audio version of a song; **Video** in Now Playing shows the music video instead of the cover.
@@ -259,6 +261,11 @@ Spotify Premium mode needs **Spotify Premium** (Spotify's rule for playback in t
 - Search by name, genre or country, or open **Discover**: Top Voted, Most Played, Recently Played, Lo-Fi & Chill, Jazz, Rock, Pop, and News & Talk.
 - Keep the ones you like in **Favorite stations**, and put stations in mixed playlists. The equalizer and visualizers work too.
 - Thanks to **zubir2k**.
+
+**TuneIn (live stations and podcasts)**
+- TuneIn's own directory: trending, local, music, news and sports stations, or by location and language. Search finds stations and podcasts.
+- Shows the song or show on air. Favorite stations are kept on your PC. No account needed.
+- It uses a TuneIn service that isn't officially documented, so TuneIn may change it.
 
 **Pandora (test, USA only)**
 - Your stations are listed as playlists, and **Shuffle (all stations)** plays them all mixed. Start a new station from an artist, song or genre, or delete one.
@@ -371,6 +378,7 @@ Saved copies take very little space (well under 1 MB for a typical library). Any
 - The Local player reads only the folders and files you pick, and makes no requests at all (lyrics fall back to LRCLIB only when a song has no `.lrc` or lyrics of its own).
 - Plex talks to your own server, and to plex.tv to sign you in and find it. Soranix never sees your password: only the server's address, your name and a login token are saved, encrypted with your system's own protection.
 - Pandora talks only to Pandora (tuner.pandora.com and its song links), through the same API Pandora's Android app uses, as open-source Pandora players like pianobar do. Your e-mail and password are kept only locked with the system keyring, and only sent to Pandora.
+- TuneIn mode asks TuneIn's servers for stations and podcasts (what you browse, search and play), then plays the station's own stream. Your favorites stay on your PC.
 - Radio asks Radio Browser's public servers for stations (what you search, and a station's ID when you play it), then plays the station's own stream. Your favorite stations stay on your PC.
 - Navidrome talks only to the server you enter. Your password is never saved: only the server, user name and a login token (salt + hash), encrypted with Windows' own protection.
 - Song comments are read from the playing song's YouTube or SoundCloud page. Likes and posts are only sent when you press them, with your own account.
@@ -424,6 +432,7 @@ lipo -create voice-arm64 voice-x86_64 -output helpers/voice-mac && rm voice-arm6
 | `navidrome.js`, `navidrome-main.js` | Navidrome: the player side, and the Subsonic client in the main process |
 | `plex.js`, `plex-main.js` | Plex: the player side, and the Plex client in the main process |
 | `pandora.js`, `pandora-main.js` | Pandora: stations in the player, and Pandora's JSON API (login, Blowfish, playlists) in the main process |
+| `tunein.js`, `tunein-main.js` | TuneIn: stations and podcasts in the player, and TuneIn's directory in the main process |
 | `radio.js`, `radio-main.js` | Radio: stations in the player, and the Radio Browser client in the main process |
 | `i18n.js`, `locales/` | The languages ([how to add one](#languages-and-translations)) |
 | `eq-frame.js` | The equalizer and the sound output, inside the player that makes the sound |
