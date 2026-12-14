@@ -208,9 +208,9 @@ test('Radio: window.sxRelay gives any address through the relay', async () => {
   assert.equal(await p.window.sxRelay('https://hls.test/a.ts'), p.RELAY + encodeURIComponent('https://hls.test/a.ts'));
 });
 
-test('services: Navidrome, Plex, Radio and SoundCloud are offered', async () => {
+test('services: Navidrome, Plex, Radio, TuneIn and SoundCloud are offered', async () => {
   const p = page().load('android-node.js');
-  assert.deepEqual([...p.window.desktop.services], ['nd', 'px', 'rb', 'sc']);
+  assert.deepEqual([...p.window.desktop.services], ['nd', 'px', 'rb', 'ti', 'sc']);
 });
 
 // ---------------------------------------------------------------- the desktop's real Navidrome code
@@ -302,4 +302,53 @@ test('Radio: the stream is read at most every 15 s', async () => {
   await p.window.desktop.rbapi('nowPlaying', ['st-1']);
   await p.window.desktop.rbapi('nowPlaying', ['st-1']);
   assert.equal(p.called('icyTitle').length, 1);
+});
+
+// ---------------------------------------------------------------- TuneIn (the real tunein-main.js)
+
+// TuneIn's OPML API, as much as the tests ask: a station's stream (Tune.ashx), its details
+// (Describe.ashx), a search; anything else: nothing
+function tuneIn({ url = 'http://ice.test/jazz.mp3', hls = false } = {}) {
+  const json = body => ({ status: 200, data: JSON.stringify({ head: { status: '200' }, body }) });
+  return req => {
+    const u = new URL(req.url);
+    if (u.pathname === '/Tune.ashx') return json([{ element: 'audio', url, media_type: hls ? 'hls' : 'mp3', reliability: 99, bitrate: 128 }]);
+    if (u.pathname === '/Describe.ashx') return json([{ guide_id: u.searchParams.get('id'), name: 'Jazz FM', logo: 'http://cdn-profiles.tunein.com/s1/logo.png' }]);
+    if (u.pathname === '/Search.ashx') return json([{ type: 'audio', guide_id: 's1', text: 'Jazz FM', subtext: 'Smooth', image: 'http://cdn-profiles.tunein.com/s1/logo.png' }]);
+    return { status: 404, data: '' };
+  };
+}
+
+test('TuneIn (real tunein-main.js): a station plays through the relay; the song on air from its own stream', async () => {
+  const p = page({ http: tuneIn(), native: { icyTitle: ({ url }) => ({ title: url === 'http://ice.test/jazz.mp3' ? 'Nina Simone - Feeling Good' : '' }) } }).load('android-node.js');
+  const s = await p.window.desktop.tiapi('stream', ['s1']);
+  assert.equal(s.url, p.RELAY + encodeURIComponent('http://ice.test/jazz.mp3'));
+  assert.equal(s.track.title, 'Jazz FM');
+  assert.equal(s.track.live, true);
+  assert.equal(s.track.img, 'https://cdn-profiles.tunein.com/s1/logo.png', 'TuneIn\'s logos are asked over https');
+  const on = await p.window.desktop.tiapi('nowPlaying', ['s1']);
+  assert.equal(on.artist, 'Nina Simone');
+  assert.equal(on.title, 'Feeling Good');
+  assert.equal(p.called('icyTitle')[0].url, 'http://ice.test/jazz.mp3', 'the station\'s own address, not the relay\'s');
+});
+
+test('TuneIn: an HLS station\'s playlist stays as it is (hls.js asks the relay for each piece)', async () => {
+  const p = page({ http: tuneIn({ url: 'https://hls.test/live.m3u8', hls: true }) }).load('android-node.js');
+  const s = await p.window.desktop.tiapi('stream', ['s1']);
+  assert.equal(s.url, 'https://hls.test/live.m3u8');
+  assert.equal(s.hls, true);
+});
+
+test('TuneIn: search, and Favorites kept in the keystore for the next start', async () => {
+  const first = page({ http: tuneIn() }).load('android-node.js');
+  const found = await first.window.desktop.tiapi('findPage', ['jazz', '']);
+  assert.equal(found.items[0].videoId, 's1');
+  await first.window.desktop.tiapi('like', [['s1']]);
+  await new Promise(r => setTimeout(r));
+  assert.ok(first.kept.has('file:tunein.json'));
+  const again = page({ http: tuneIn() }).load('android-node.js');
+  for (const [k, v] of first.kept) again.kept.set(k, v);
+  const liked = await again.window.desktop.tiapi('liked', []);
+  assert.equal(liked.length, 1);
+  assert.equal(liked[0].title, 'Jazz FM');
 });

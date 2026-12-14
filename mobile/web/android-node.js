@@ -1,4 +1,4 @@
-/* Soranix for Android: runs the desktop app's service code (navidrome-main.js, plex-main.js) as it
+/* Soranix for Android: runs the desktop app's service code (navidrome-main.js, plex-main.js, radio-main.js, tunein-main.js...) as it
    is, in the page. Those files were written for the desktop's Node side; the few Node and
    Electron pieces they use are stood in for here:
    - fs: their one settings file (navidrome.json, plex.json), kept locked with a key in Android's
@@ -144,18 +144,24 @@
   }
 
   // ---- loading a desktop file: its source, run with the stand-ins above
-  async function loadMain(file, ipcName, keys, registerWith, streamsDirect) {
+  // (no DNS lookups here: Radio Browser's list of servers falls back to its fixed one)
+  const dns_ = { promises: { resolve4: async () => { throw new Error('not on Android'); }, reverse: async () => [] } };
+  function run(src, local) {
+    const mod = { exports: {} };
+    const req = name => ({ fs: fs_, path: path_, crypto: crypto_, dns: dns_, electron: electron_, './package.json': { version: '1.0.0' }, ...local })[name]
+      ?? (() => { throw new Error('not on Android: ' + name); })();
+    new Function('require', 'module', 'exports', 'Buffer', 'fetch', 'process', src)(req, mod, mod.exports, Buf, fetch_, { platform: 'android', env: {}, versions: { chrome: CHROME } });
+    return mod.exports;
+  }
+  async function loadMain(file, ipcName, keys, registerWith, streamsDirect, deps = []) {
     for (const k of keys) {
       const r = await N()?.read({ name: 'file:' + k }).catch(() => ({}));
       if (r?.value != null) FILES.set('file:' + k, r.value);
     }
-    const src = await (await fetch(file)).text();
-    const mod = { exports: {} };
-    // (no DNS lookups here: Radio Browser's list of servers falls back to its fixed one)
-    const dns_ = { promises: { resolve4: async () => { throw new Error('not on Android'); }, reverse: async () => [] } };
-    const req = name => ({ fs: fs_, path: path_, crypto: crypto_, dns: dns_, electron: electron_, './package.json': { version: '1.0.0' } })[name]
-      ?? (() => { throw new Error('not on Android: ' + name); })();
-    new Function('require', 'module', 'exports', 'Buffer', 'fetch', 'process', src)(req, mod, mod.exports, Buf, fetch_, { platform: 'android', env: {}, versions: { chrome: CHROME } });
+    // (a desktop file it requires, like tunein-main.js's './radio-main': run the same way first)
+    const local = {};
+    for (const dep of deps) local['./' + dep.replace(/\.js$/, '')] = run(await (await fetch(dep)).text(), local);
+    const mod = { exports: run(await (await fetch(file)).text(), local) };
     const handlers = {};
     const ipcMain = { handle: (n, h) => { handlers[n] = h; } }, app = { getPath: () => '/data', isPackaged: true };
     if (registerWith) registerWith(mod.exports, ipcMain, app); else mod.exports.register(ipcMain, app);
@@ -169,7 +175,7 @@
   window.desktop = window.desktop || {};
   window.desktop.ndapi = lazy('navidrome-main.js', 'ndapi', ['navidrome.json']);
   window.desktop.pxapi = lazy('plex-main.js', 'pxapi', ['plex.json']);
-  window.desktop.services = [...(window.desktop.services || []), 'nd', 'px', 'rb'];
+  window.desktop.services = [...(window.desktop.services || []), 'nd', 'px', 'rb', 'ti'];
   // Radio Browser (radio-main.js): a station's stream through the relay (most are plain http,
   // which this page may not play, and none allow the cross-site read the equalizer needs). An HLS
   // station's playlist stays as it is: hls.js asks for it and its pieces through the relay itself
@@ -182,6 +188,18 @@
       (exports, ipcMain, app) => exports.register(ipcMain, app, { icyTitle: url => N().icyTitle({ url }).then(r => r.title || '') })));
     if (fn !== 'stream') return call(fn, args);
     const s = await call.handlers.rbapi(null, fn, args);
+    return { ...s, url: s.hls ? s.url : await viaRelay(s.url, true), track: await fixLinks(s.track, fn, true) };
+  };
+
+  // TuneIn (tunein-main.js, which reads the song on air with radio-main.js's helpers): its stations
+  // and episodes as Radio's, through the relay; an HLS one's playlist as it is (android-tunein.js
+  // has hls.js ask through the relay); Favorites in tunein.json, locked in the keystore
+  let tiP = null;
+  window.desktop.tiapi = async (fn, args) => {
+    const call = await (tiP ||= loadMain('tunein-main.js', 'tiapi', ['tunein.json'],
+      (exports, ipcMain, app) => exports.register(ipcMain, app, { icyTitle: url => N().icyTitle({ url }).then(r => r.title || '') }), false, ['radio-main.js']));
+    if (fn !== 'stream') return call(fn, args);
+    const s = await call.handlers.tiapi(null, fn, args);
     return { ...s, url: s.hls ? s.url : await viaRelay(s.url, true), track: await fixLinks(s.track, fn, true) };
   };
 

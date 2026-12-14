@@ -19,6 +19,7 @@
     abort() { this.sxGone = true; super.abort(); }
     destroy() { this.sxGone = true; super.destroy(); }
   };
+  window.sxHlsLoader = relayLoader;   // (android-tunein.js)
   RB_LOCAL.load = async function (id) {
     const a = scAudio();
     const s = await rbApi('stream', String(id));

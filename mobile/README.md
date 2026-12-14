@@ -10,6 +10,7 @@ It's a test build: there's no Play Store release. You install it yourself (below
 - **Spotify Free:** your Spotify library, the sound from YouTube Music, as on the desktop: Spotify's web player and YouTube Music run in hidden pages behind the player.
 - **YouTube Music**, **Pandora** (USA), **Navidrome**, **Plex**, **SoundCloud** (search and play; account sign-in not tested yet).
 - **Radio** (radio-browser.info): search by name, genre or country, favourites; plain-http, https and HLS stations. The song on air shows as the song when the station sends it.
+- **TuneIn:** live stations and podcasts (search, browse, Favorites), with the song on air as for Radio.
 - **Local player:** the music already on the phone (Android's media library).
 - **Equalizer, visualizers and MilkDrop** for every service (double-tap MilkDrop for full screen). Spotify Premium's protected sound is measured on the phone's output, after asking for the permission Android needs for that (nothing is recorded).
 - **Volume and balance** (balance for every service except Spotify Premium, whose sound can't be panned).
@@ -21,7 +22,7 @@ It's a test build: there's no Play Store release. You install it yourself (below
 - **Startup sound** (Settings > Startup sound): a sound you pick, played once when Soranix starts.
 - **Background playback:** keeps playing with the screen off; the song with its cover on the lock screen and in the notifications; headphone, Bluetooth and car buttons.
 
-**Not yet:** TuneIn, downloads, Last.fm, other people's Spotify playlists' song lists, YouTube Music comments, your own MilkDrop presets, in-app updates, opening Spotify / YouTube Music / SoundCloud links. Desktop-only things (sound output, the tray, always on top...) aren't there.
+**Not yet:** downloads, Last.fm, other people's Spotify playlists' song lists, YouTube Music comments, your own MilkDrop presets, in-app updates, opening Spotify / YouTube Music / SoundCloud links. Desktop-only things (sound output, the tray, always on top...) aren't there.
 
 ## Setting up the services
 
@@ -36,7 +37,7 @@ It's a test build: there's no Play Store release. You install it yourself (below
 - **Pandora:** your Pandora e-mail and password (Pandora only works in the USA).
 - **Navidrome and Plex:** your server's address. A home server's plain `http://` address works.
 - **Local player:** Android asks once to let Soranix read the phone's music.
-- **Radio:** nothing to set up.
+- **Radio, TuneIn:** nothing to set up.
 
 ## Install
 
@@ -84,7 +85,7 @@ npm run test:all   # both
 npm run coverage   # both, with coverage: the total, and the lines changed since main
 ```
 
-- `test/`: every Android page file, including the desktop's real `navidrome-main.js`, `radio-main.js` and `soundcloud-main.js` run through the app's stand-ins; the packed page (every file it names is there); the touch handling and the layout (a small stand-in page, `test/mini-dom.js`).
+- `test/`: every Android page file, including the desktop's real `navidrome-main.js`, `radio-main.js`, `tunein-main.js` and `soundcloud-main.js` run through the app's stand-ins; the packed page (every file it names is there); the touch handling and the layout (a small stand-in page, `test/mini-dom.js`).
 - `android/app/src/test/`: the audio relay, the plugin the page calls, the hidden pages, the lock screen and notification, the phone's music, the page's web view rules, the song-on-air reader.
 - GitHub Actions (`.github/workflows/android-tests.yml`) runs both on every push and pull request that touches the app or the page it packs, builds the app, and reports the coverage as a check: "Coverage: JavaScript n% · Java n% · patch n%" (the patch: the changed lines; under 80% fails).
 
@@ -96,10 +97,11 @@ npm run coverage   # both, with coverage: the total, and the lines changed since
 | `web/android.js` | The phone layout, touch (tap, long-press, Back), the lock-screen player's connection, the startup sound |
 | `web/android.css` | The phone layout's styles |
 | `web/android-audio.js` | The equalizer, balance and visualizers listen to the player itself (Android can't capture the app's sound) |
-| `web/android-node.js` | Runs the desktop's `navidrome-main.js`, `plex-main.js`, `radio-main.js` and `soundcloud-main.js` in the page, with stand-ins for the Node and Electron pieces they use |
+| `web/android-node.js` | Runs the desktop's `navidrome-main.js`, `plex-main.js`, `radio-main.js`, `tunein-main.js` and `soundcloud-main.js` in the page, with stand-ins for the Node and Electron pieces they use |
 | `web/android-hidden.js` | The hidden pages (Spotify's web player, YouTube Music): the same calls as the desktop's hidden windows |
 | `web/android-pandora.js` | Pandora through `pandora-core.js`: Android makes the requests, the Blowfish runs in Java, your login is locked in Android's keystore |
 | `web/android-radio.js` | Radio's stations through the relay (HLS piece by piece) |
+| `web/android-tunein.js` | TuneIn's stations and episodes through the relay (HLS piece by piece) |
 | `web/android-local.js` | The Local player: the phone's music library |
 | `web/android-skins.js` | Skins: the built-in ones from `www/skins`, yours in the app's storage |
 | `android/.../MainActivity.java` | Starts the page; lets Spotify's player use Widevine |

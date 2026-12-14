@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path');
 // (SORANIX_WWW: somewhere else, for the tests: test/www.test.js)
 const ROOT = path.join(__dirname, '..'), OUT = process.env.SORANIX_WWW || path.join(__dirname, 'www');
-const FILES = ['ytm-bridge.js', 'soundcloud-main.js', 'navidrome-main.js', 'plex-main.js', 'radio-main.js', 'eq-frame.js', 'pandora-core.js', 'index.html', 'i18n.js', 'app.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'plex.js', 'radio.js', 'pandora.js',
+const FILES = ['ytm-bridge.js', 'soundcloud-main.js', 'navidrome-main.js', 'plex-main.js', 'radio-main.js', 'tunein-main.js', 'eq-frame.js', 'pandora-core.js', 'index.html', 'i18n.js', 'app.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'plex.js', 'radio.js', 'tunein.js', 'pandora.js',
   'import-dl.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json'];
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
@@ -29,6 +29,7 @@ let html = fs.readFileSync(path.join(OUT, 'index.html'), 'utf8');
 html = html.replace('<script src="ytm.js"></script>', ['<script src="android.js"></script>', '<link rel="stylesheet" href="android.css">',
   '<script src="android-skins.js"></script>', '<script src="android-node.js"></script>', '<script src="android-local.js"></script>', '<script src="android-hidden.js"></script>', '<script src="eq-frame.js"></script>', '<script src="pandora-core.js"></script>', '<script src="android-pandora.js"></script>', '<script src="ytm.js"></script>'].join('\n'));
 html = html.replace('<script src="radio.js"></script>', '<script src="radio.js"></script>\n<script src="android-radio.js"></script>');
+html = html.replace('<script src="tunein.js"></script>', '<script src="tunein.js"></script>\n<script src="android-tunein.js"></script>');
 html = html.replace('<script src="app.js"></script>', '<script src="app.js"></script>\n<script src="android-audio.js"></script>');
 fs.writeFileSync(path.join(OUT, 'index.html'), html);
 console.log('www/ ready:', fs.readdirSync(OUT).length, 'entries');
