@@ -73,6 +73,8 @@ Everything is on the [Releases page](../../releases/latest).
 | Ubuntu / Debian / Mint | `soranix_<version>_amd64.deb` |
 | Other Linux (x64) | `Soranix-<version>-x86_64.AppImage` |
 
+**Android (test):** not on the Releases page yet: see [mobile/README.md](mobile/README.md) to install a build from GitHub Actions or build it yourself.
+
 ### Windows
 
 Download the `.msi` and run it.
@@ -128,7 +130,7 @@ Media keys and the system's now-playing controls work on all three.
 
 1. Go to <https://developer.spotify.com/dashboard>, log in and click **Create app**.
    - Name and description: anything you like.
-   - **Redirect URI**: `http://127.0.0.1:8888/` (exactly like this), then **Add**.
+   - **Redirect URI**: `http://127.0.0.1:8888/` (exactly like this), then **Add**. For Soranix for Android, add `https://127.0.0.1/` too (one app can have both).
    - Tick **Web API** and **Web Playback SDK**, then save.
 2. In the app, open **User Management** and add the name and email of every Spotify account you'll sign in to Soranix with, your own included. Spotify refuses any account that isn't on this list ("The user is not registered for this application", a 403 error).
 3. Open the app's **Settings** and copy the **Client ID**.
