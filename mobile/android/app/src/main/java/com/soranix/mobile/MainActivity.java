@@ -31,6 +31,22 @@ public class MainActivity extends BridgeActivity {
                 recreate();
                 return true;
             }
+            // Spotify's sign-in sends the page back to https://127.0.0.1/?code=... with a redirect,
+            // and the app never gets to serve a redirect's address (shouldInterceptRequest isn't
+            // asked): the web view looks for a real server there, "connection refused". The retry
+            // below races the error page and doesn't always win (it lost on a Galaxy Tab S6 Lite,
+            // web view 158). Caught here instead, before it leaves, and opened by the app itself:
+            // the app's page every time, and the sign-in ends.
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                String u = request.getUrl().toString();
+                if (request.isForMainFrame() && request.isRedirect() && u.startsWith("https://127.0.0.1/")) {
+                    android.util.Log.i("Soranix", "sent back to the player page: opening it");
+                    view.post(() -> view.loadUrl(u));
+                    return true;
+                }
+                return super.shouldOverrideUrlLoading(view, request);
+            }
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 String u = request.getUrl().toString();
