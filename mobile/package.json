@@ -6,7 +6,10 @@
   "scripts": {
     "web": "node sync-web.js",
     "sync": "node sync-web.js && npx cap sync android",
-    "apk": "node sync-web.js && npx cap sync android && cd android && ./gradlew assembleDebug"
+    "apk": "node sync-web.js && npx cap sync android && cd android && ./gradlew assembleDebug",
+    "test": "node --test \"test/*.test.js\"",
+    "test:java": "cd android && ./gradlew testDebugUnitTest",
+    "test:all": "npm test && npm run test:java"
   },
   "dependencies": {
     "@capacitor/android": "^7.6.11",

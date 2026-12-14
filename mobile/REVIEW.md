@@ -1,0 +1,75 @@
+# Android review: findings to work through
+
+From a review of the Android build (December 2026). Worked on one at a time; each is ticked off
+with the commit that fixed it.
+
+## Security
+
+- [ ] **1. The audio relay has no password.** `AudioRelay.java` listens on `127.0.0.1` and anyone
+  on the phone can ask it for things: every other app (no permission needed), and maybe web pages
+  in the phone's browser, since every answer says `Access-Control-Allow-Origin: *`. It serves the
+  phone's whole music library and its covers at `/lf/<id>` and `/lf-art/<id>`, ids counting up
+  from 1. That gets around Android's music permission (`READ_MEDIA_AUDIO`), which only Soranix was
+  given. Fix: a random secret, made each time the app starts, needed in every relay address; and
+  answers that only Soranix's own page (`https://127.0.0.1`) may read.
+  - **Tested on the emulator (Android 16, Chrome 158), before the fix:**
+    - Another user on the phone (`adb shell`, with `nc`) found the song by trying ids 1 to 60 and
+      downloaded all of it (3.5 MB of a WAV file).
+    - A web page in Chrome (an app without the music permission), served from the computer
+      (10.0.2.2, a home-network address), did the same: found id 41 and read all 3,528,044 bytes.
+      A site on the internet may get Chrome's newer "local network" permission question first;
+      not tested.
+    - It only works while Soranix is running: in the background, not playing, Android freezes it
+      and the relay doesn't answer. Playing music, or open on screen, it does.
+    - The port changes each time the app starts, but a page or app can try them all.
+  - The desktop's page server (`main.js`, port 8888, `/lf/` and `/lf-art/`) has no password
+    either, but matters less: programs on a computer can read your music folders anyway, and its
+    answers carry no `Access-Control-Allow-Origin`, so web pages can't read them. A website could
+    still find out Soranix is running. A secret there too would be cheap tidying, not urgent.
+- [ ] **2. Remote debugging is always on** (`webContentsDebuggingEnabled: true` in
+  `capacitor.config.json`). Anyone with the phone on USB can read the page and its sign-ins
+  (Spotify, YouTube Music, Plex...). Should be for debug builds only.
+- [ ] **3. The relay follows any redirect.** An allowed address (a radio station's) can send it on
+  to any http(s) address, your home network's too, and the relay fetches it. Refuse private
+  addresses after a redirect.
+- [ ] **4. Backups** (`allowBackup="true"`) copy the page's storage (sign-ins) into Android's
+  backups. Passwords kept with `keep` are locked by the keystore; the page's own storage isn't.
+- [ ] **5. Spotify's sign-in pages run in the main web view** (`allowNavigation`), where
+  Capacitor's bridge (cookies, kept secrets) is reachable. It's Spotify, but worth knowing.
+
+## Robustness
+
+- [ ] **6. The relay's seeking**: `bytes=-500` (the last 500 bytes) gives the first ones instead;
+  a start past the end gives a negative length (should be 416).
+- [ ] **7. A thread for every relay connection, no limit**: skipping fast through a stream's
+  pieces could pile them up. A small thread pool.
+- [ ] **8. The page reloads itself forever** when it fails to load (`MainActivity.onReceivedError`),
+  with no pause or limit. Maybe related to the tablet's white screen.
+- [ ] **9. Errors silently swallowed** (about 15 `catch {}` / `.catch(() => {})` in `mobile/web`):
+  failures on a device leave nothing in the log.
+- [ ] **10. `versionCode 1` / `versionName "1.0"` never change**: take them from `package.json`.
+- [ ] **11. Spotify and YouTube Music run their real web players in hidden pages**: when those
+  sites change, it breaks quietly. Something should notice and say so.
+
+- [ ] **16. Plex's page code isn't in the app.** `sync-web.js` leaves `plex.js` out, so Plex's
+  library (songs, albums, playlists) can't work on Android; only the sign-in part (`pxapi`) is
+  there. Found by the new page check (`test/www.test.js`).
+
+## Tests
+
+`cd mobile && npm test` (JavaScript, no install needed), `npm run test:java` (the relay), `npm run test:all`.
+Known bugs have tests already, marked to be skipped (`@Ignore`, `todo`) until their fix turns them on.
+
+- [x] **12. Node unit tests for `android-node.js`** (`node --test`, nothing to install): its Buffer
+  and MD5 against known answers, relay link rewriting, `fixLinks`, the `fs` stand-in.
+- [x] **13. A check that the Android page is complete**: after `sync-web.js`, every script and file
+  the page names is in `www/` (would have caught the missing `radio-main.js` and `i18n.js`; found #16).
+  Also `android-radio.js` (HLS through the relay) and `android-audio.js` (balance, equalizer,
+  Premium's meter, quiet moments).
+- [x] **14. Java unit tests for `AudioRelay`**: allowed addresses, relaying, seeking, redirects;
+  tests waiting for #1 and #6. #3's test comes with its fix (it needs a way to tell a test server
+  apart from a home-network one).
+- [ ] **15. CI**: build the app (`gradle assembleDebug`) and run 12 to 14 on every pull request.
+
+Not automated: Spotify, YouTube Music and Bluetooth playback (real accounts, devices and protected
+audio); those stay checks by hand.

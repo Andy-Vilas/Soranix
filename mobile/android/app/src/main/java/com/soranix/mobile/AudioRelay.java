@@ -46,7 +46,19 @@ final class AudioRelay {
         return server.getLocalPort();
     }
 
-    private static boolean allowed(URL u) {
+    /** The bytes a Range header asks for ("bytes=from-to", "bytes=from-"), of a file of size
+     *  bytes: { from, to }, both counted from 0; the whole file without one. */
+    static long[] byteRange(String range, long size) {
+        long from = 0, to = size - 1;
+        if (range != null && range.startsWith("bytes=")) {
+            String[] r = range.substring(6).split("-", 2);
+            if (!r[0].isEmpty()) from = Long.parseLong(r[0].trim());
+            if (r.length > 1 && !r[1].trim().isEmpty()) to = Math.min(size - 1, Long.parseLong(r[1].trim()));
+        }
+        return new long[]{from, to};
+    }
+
+    static boolean allowed(URL u) {
         String h = u.getHost().toLowerCase(Locale.ROOT);
         String hp = u.getPort() > 0 ? h + ":" + u.getPort() : h;
         return ("https".equals(u.getProtocol()) || "http".equals(u.getProtocol()))
@@ -86,14 +98,9 @@ final class AudioRelay {
         try (android.content.res.AssetFileDescriptor fd = cr.openAssetFileDescriptor(uri, "r")) {
             if (fd == null) throw new java.io.FileNotFoundException();
             long size = fd.getLength() >= 0 ? fd.getLength() : fd.getParcelFileDescriptor().getStatSize();
-            long from = 0, to = size - 1;
-            boolean partial = false;
-            if (range != null && range.startsWith("bytes=")) {
-                String[] r = range.substring(6).split("-", 2);
-                if (!r[0].isEmpty()) from = Long.parseLong(r[0].trim());
-                if (r.length > 1 && !r[1].trim().isEmpty()) to = Math.min(size - 1, Long.parseLong(r[1].trim()));
-                partial = true;
-            }
+            boolean partial = range != null && range.startsWith("bytes=");
+            long[] fromTo = byteRange(partial ? range : null, size);
+            long from = fromTo[0], to = fromTo[1];
             String type = cr.getType(uri);
             StringBuilder h = new StringBuilder();
             h.append(partial ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n");

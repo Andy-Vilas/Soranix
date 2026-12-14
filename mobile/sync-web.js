@@ -1,7 +1,8 @@
 // Copies the Soranix page (the same files the desktop app serves to its window) into www/,
 // for Capacitor to pack into the Android app. Run before every Android build.
 const fs = require('fs'), path = require('path');
-const ROOT = path.join(__dirname, '..'), OUT = path.join(__dirname, 'www');
+// (SORANIX_WWW: somewhere else, for the tests: test/www.test.js)
+const ROOT = path.join(__dirname, '..'), OUT = process.env.SORANIX_WWW || path.join(__dirname, 'www');
 const FILES = ['ytm-bridge.js', 'soundcloud-main.js', 'navidrome-main.js', 'plex-main.js', 'radio-main.js', 'eq-frame.js', 'pandora-core.js', 'index.html', 'i18n.js', 'app.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'radio.js', 'pandora.js',
   'import-dl.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json'];
 fs.rmSync(OUT, { recursive: true, force: true });
