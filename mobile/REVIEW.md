@@ -45,7 +45,7 @@ with the commit that fixed it.
   a start past the end gives a negative length (should be 416).
 - [ ] **7. A thread for every relay connection, no limit**: skipping fast through a stream's
   pieces could pile them up. A small thread pool.
-- [ ] **8. The page reloads itself forever** when it fails to load (`MainActivity.onReceivedError`),
+- [x] **8. The page reloads itself forever** *Fixed: again after 0.3, 1 and 3 s, then no more (PageRetry, 3 tests); a real load starts the count again, the web view's error page doesn't. Android only.* when it fails to load (`MainActivity.onReceivedError`),
   with no pause or limit. Maybe related to the tablet's white screen.
 - [ ] **9. Errors silently swallowed** (about 15 `catch {}` / `.catch(() => {})` in `mobile/web`):
   failures on a device leave nothing in the log.

@@ -11,6 +11,7 @@ import com.getcapacitor.BridgeWebChromeClient;
 import com.getcapacitor.BridgeWebViewClient;
 
 public class MainActivity extends BridgeActivity {
+    private final PageRetry retry = new PageRetry();
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SoranixNative.class);
@@ -47,10 +48,27 @@ public class MainActivity extends BridgeActivity {
                 }
                 return super.shouldOverrideUrlLoading(view, request);
             }
+            // The player page failing to load: loaded again after a pause, three times at most
+            // (PageRetry), not forever
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                if (url.startsWith("https://127.0.0.1/")) retry.started();
+                super.onPageStarted(view, url, favicon);
+            }
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (url.startsWith("https://127.0.0.1/")) retry.finished();
+                super.onPageFinished(view, url);
+            }
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 String u = request.getUrl().toString();
-                if (request.isForMainFrame() && u.startsWith("https://127.0.0.1/")) { view.post(() -> view.loadUrl(u)); return; }
+                if (request.isForMainFrame() && u.startsWith("https://127.0.0.1/")) {
+                    retry.failed();
+                    long wait = retry.next();
+                    android.util.Log.w("Soranix", "the player page didn't load (" + error.getDescription() + ")" + (wait < 0 ? ": no more tries" : ": again in " + wait + " ms"));
+                    if (wait >= 0) { view.postDelayed(() -> view.loadUrl(u), wait); return; }
+                }
                 super.onReceivedError(view, request, error);
             }
         });
