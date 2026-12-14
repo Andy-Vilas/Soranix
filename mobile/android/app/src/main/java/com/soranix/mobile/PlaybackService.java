@@ -47,18 +47,42 @@ public class PlaybackService extends Service {
     private static Bitmap art;
     private static String artFor = "";
 
+    /** The lock screen's, the notification's, headphone and Bluetooth buttons: to the page. */
+    static final MediaSessionCompat.Callback BUTTONS = new MediaSessionCompat.Callback() {
+        @Override public void onPlay() { send("play", 0); }
+        @Override public void onPause() { send("pause", 0); }
+        @Override public void onStop() { send("stop", 0); }
+        @Override public void onSkipToNext() { send("nexttrack", 0); }
+        @Override public void onSkipToPrevious() { send("previoustrack", 0); }
+        @Override public void onSeekTo(long pos) { send("seekto", pos); }
+    };
+
     static void ensureSession(Context ctx) {
         if (session != null) return;
         session = new MediaSessionCompat(ctx.getApplicationContext(), "Soranix");
-        session.setCallback(new MediaSessionCompat.Callback() {
-            @Override public void onPlay() { send("play", 0); }
-            @Override public void onPause() { send("pause", 0); }
-            @Override public void onStop() { send("stop", 0); }
-            @Override public void onSkipToNext() { send("nexttrack", 0); }
-            @Override public void onSkipToPrevious() { send("previoustrack", 0); }
-            @Override public void onSeekTo(long pos) { send("seekto", pos); }
-        });
+        session.setCallback(BUTTONS);
         session.setActive(true);
+    }
+
+    /** What the lock screen shows: the song (a radio station has no length: -1). */
+    static MediaMetadataCompat metadata() {
+        return new MediaMetadataCompat.Builder()
+                .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
+                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist)
+                .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, album)
+                .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, durMs > 0 ? durMs : -1)
+                .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, artFor.equals(artUrl) ? art : null)
+                .build();
+    }
+
+    /** Playing or paused, where, and the buttons it offers. */
+    static PlaybackStateCompat state() {
+        return new PlaybackStateCompat.Builder()
+                .setActions(PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PAUSE | PlaybackStateCompat.ACTION_PLAY_PAUSE
+                        | PlaybackStateCompat.ACTION_SKIP_TO_NEXT | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
+                        | PlaybackStateCompat.ACTION_STOP | PlaybackStateCompat.ACTION_SEEK_TO)
+                .setState(playing ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED, posMs, playing ? 1f : 0f)
+                .build();
     }
 
     private static void send(String action, long ms) {
@@ -71,19 +95,8 @@ public class PlaybackService extends Service {
         ensureSession(ctx);
         title = t; artist = a; album = al; playing = isPlaying; posMs = pos; durMs = dur;
         if (!artUrl0.equals(artUrl)) { artUrl = artUrl0; fetchArt(ctx); }
-        session.setMetadata(new MediaMetadataCompat.Builder()
-                .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist)
-                .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, album)
-                .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, durMs > 0 ? durMs : -1)
-                .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, artFor.equals(artUrl) ? art : null)
-                .build());
-        session.setPlaybackState(new PlaybackStateCompat.Builder()
-                .setActions(PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PAUSE | PlaybackStateCompat.ACTION_PLAY_PAUSE
-                        | PlaybackStateCompat.ACTION_SKIP_TO_NEXT | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
-                        | PlaybackStateCompat.ACTION_STOP | PlaybackStateCompat.ACTION_SEEK_TO)
-                .setState(playing ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED, posMs, playing ? 1f : 0f)
-                .build());
+        session.setMetadata(metadata());
+        session.setPlaybackState(state());
         PlaybackService me = instance;
         if (me != null) { me.refresh(); return; }   // (running: only its notification changes)
         if (!playing) return;                        // (nothing running and nothing playing: nothing to show)

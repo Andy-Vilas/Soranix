@@ -30,7 +30,7 @@ final class OutputEq {
     }
 
     /** The Winamp sliders' level at hz (between the two nearest, on a log scale). */
-    private static double at(double hz, double[] g) {
+    static double at(double hz, double[] g) {
         if (hz <= WINAMP_HZ[0]) return g[0];
         for (int i = 1; i < WINAMP_HZ.length; i++) {
             if (hz <= WINAMP_HZ[i]) {
