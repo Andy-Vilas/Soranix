@@ -275,6 +275,16 @@ async function switchService(s) {
     setTimeout(() => location.reload(), 30);
   } else location.reload();
 }
+// every service, with a tick if it shows in the logo's switch and in "Choose your music"; the menu
+// stays open, so several can be changed at once
+const svcTickItems = () => SVC_SWITCH.map(([k, , name]) => ({ label: name, web: true, keep: true, check: () => svcShown().includes(k),
+  fn: () => { const on = svcShown(), next = on.includes(k) ? on.filter(x => x !== k) : [...on, k];
+    if (next.length) svcSave(next); else showMsg('KEEP AT LEAST ONE SERVICE', 2500); } }));
+// right-click on the logo: that list right away (the switch closes first, if it's open)
+function serviceTicks(e) {
+  if ($('.svcfly')) serviceSwitch();
+  openMenu(e, [{ label: 'Services to show', web: true, disabled: true }, '-', ...svcTickItems()]);
+}
 function serviceMenu() {
   const cur = YT.on ? YT.svc : 'spotify';
   return [
@@ -287,9 +297,7 @@ function serviceMenu() {
     { label: 'Radio (radio-browser.info)', check: cur === 'rb', disabled: !window.desktop?.rbapi, fn: () => cur !== 'rb' && switchService('rb') },
     { label: 'Pandora (USA only)', check: cur === 'pd', disabled: !window.desktop?.pdapi, fn: () => cur !== 'pd' && switchService('pd') },
     '-',
-    { label: 'Services to show', sub: () => SVC_SWITCH.map(([k, , name]) => ({ label: name, check: svcShown().includes(k),
-      fn: () => { const on = svcShown(), next = on.includes(k) ? on.filter(x => x !== k) : [...on, k];
-        if (next.length) svcSave(next); else showMsg('KEEP AT LEAST ONE SERVICE', 2500); } })) },
+    { label: 'Services to show', sub: svcTickItems },
     { label: 'Ask every time Soranix starts', check: LS.get('serviceAsk', true), fn: () => LS.set('serviceAsk', !LS.get('serviceAsk', true)) },
   ];
 }
