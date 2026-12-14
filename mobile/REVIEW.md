@@ -65,7 +65,11 @@ Known bugs have tests already, marked to be skipped (`@Ignore`, `todo`) until th
 - [x] **13. A check that the Android page is complete**: after `sync-web.js`, every script and file
   the page names is in `www/` (would have caught the missing `radio-main.js` and `i18n.js`; found #16).
   Also `android-radio.js` (HLS through the relay) and `android-audio.js` (balance, equalizer,
-  Premium's meter, quiet moments).
+  Premium's meter, quiet moments), `android-hidden.js` (the hidden YouTube Music and Spotify
+  pages: bridge, sign-ins, Back, words passed as data not code), `android-local.js`,
+  `android-pandora.js`, `android-skins.js`, and `android.js`'s lock screen and startup sound.
+- [ ] **17. Tests for `android.js`'s touch and layout** (Back, long-press, one tap to play, the
+  stacked windows): they need a real page (jsdom, a development-only package); not added yet.
 - [x] **14. Java unit tests for `AudioRelay`**: allowed addresses, relaying, seeking, redirects;
   tests waiting for #1 and #6. #3's test comes with its fix (it needs a way to tell a test server
   apart from a home-network one).
