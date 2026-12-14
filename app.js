@@ -423,6 +423,7 @@ function setupMain() {
   // the logo shows / hides the Spotify library window
   // the logo: in the desktop app, a switch between Spotify and YouTube Music; in a browser, the library
   $('#acct').onclick = () => (window.desktop?.ytm ? serviceSwitch() : showWin('lib', !isShown('lib')));
+  $('#acct').addEventListener('contextmenu', e => { if (window.desktop?.ytm) serviceTicks(e); });
   $('#timecv').onclick = () => { S.remaining = !S.remaining; LS.set('remaining', S.remaining); };
   // single click: next mini visualizer style (bars / scope / off); double click: MilkDrop.
   // The single click waits a moment so a double click doesn't also change the style.
@@ -2024,7 +2025,9 @@ function setupWindows() {
 }
 
 /* ------------------------------------------------------------------ classic popup menus
-   item: '-' | [label, fn] | { label, fn, key, sub: [...] | () => [...], disabled, check } */
+   item: '-' | [label, fn] | { label, fn, key, sub: [...] | () => [...], disabled, check }
+   keep: a click leaves the menu open, so several can be ticked (check is a function then) */
+const isTicked = it => (typeof it.check === 'function' ? it.check() : it.check);
 let MENU = null; // { stack: [{ el, items }] }
 const normItem = it => it === '-' ? it : Array.isArray(it) ? { label: it[0], fn: it[1] } : it;
 function closeMenus(depth = 0) {
@@ -2046,7 +2049,7 @@ function showMenuLevel(items, x, y, depth, parentRect) {
   el.className = 'menu';
   el.innerHTML = items.map((it, i) => it === '-' ? '<hr>' :
     `<div class="mi${it.disabled ? ' dis' : ''}${it.sub ? ' has-sub' : ''}" data-i="${i}">` +
-    `<span class="ck">${it.check ? '✓' : ''}</span><span class="lb">${esc(window.I18n?.t(it.label) || it.label)}</span>` +
+    `<span class="ck">${isTicked(it) ?'✓' : ''}</span><span class="lb">${esc(window.I18n?.t(it.label) || it.label)}</span>` +
     `<span class="ky">${esc(it.key || '')}</span><span class="ar">${it.sub ? '▶' : ''}</span></div>`).join('');
   $('#desktop').appendChild(el);
   el.style.display = 'block';
@@ -2080,6 +2083,11 @@ function showMenuLevel(items, x, y, depth, parentRect) {
     const it = items[+d.dataset.i];
     if (it.disabled) return;
     if (it.sub) { closeMenus(depth + 1); MENU.stack.length = depth + 1; openSub(it, d, depth); return; }
+    if (it.keep) {
+      it.fn?.();
+      $$('.mi', el).forEach(n => { $('.ck', n).textContent = isTicked(items[+n.dataset.i]) ? '✓' : ''; });
+      return;
+    }
     closeMenus(); it.fn?.();
   });
 }
