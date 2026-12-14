@@ -75,7 +75,7 @@ Known bugs have tests already, marked to be skipped (`@Ignore`, `todo`) until th
 - [x] **14. Java unit tests for `AudioRelay`**: allowed addresses, relaying, seeking, redirects;
   tests waiting for #1 and #6. #3's test comes with its fix (it needs a way to tell a test server
   apart from a home-network one).
-- [ ] **15. CI**: build the app (`gradle assembleDebug`) and run 12 to 14 on every pull request.
+- [x] **15. CI** *`.github/workflows/android-tests.yml`: on pushes (your fork) and pull requests touching the Android app or the page: the JavaScript tests, the Java tests, the debug app built (kept 14 days). The repo's owner decides whether to keep it.*: build the app (`gradle assembleDebug`) and run 12 to 14 on every pull request.
 
 Not automated: Spotify, YouTube Music and Bluetooth playback (real accounts, devices and protected
 audio); those stay checks by hand.
