@@ -29,8 +29,41 @@ const RB_LOCAL = {
       a.src = s.url;
     }
     await a.play().catch(e => { if (!/interrupted|aborted/i.test(e.message)) throw e; });
+    rbStarted();
     return true;
   },
   async cue() { return true; },
 };
 const rbRoute = (fn, args) => (fn in RB_LOCAL ? Promise.resolve().then(() => RB_LOCAL[fn](...args)) : window.desktop.rbapi(fn, args));
+
+/* ---------- the song on air ----------
+   Asked every 20 seconds while a station plays (radio-main.js reads it from the stream itself),
+   and shown as the song: title and artist, the station as its album. */
+const RB = { np: null, npAt: 0, busy: false };
+async function rbPollNow() {
+  const a = SCP.a, id = SCP.id;
+  if (!YT.on || YT.svc !== 'rb' || !id || !a || a.paused || RB.busy) return;
+  RB.busy = true; RB.npAt = Date.now();
+  try {
+    const v = await rbApi('nowPlaying', id).catch(() => null);
+    if (SCP.id !== id) return;
+    const was = RB.np ? RB.np.artist + '|' + RB.np.title : '', now = v ? v.artist + '|' + v.title : '';
+    RB.np = v ? { ...v, id } : null;
+    if (was !== now) {
+      S.player?.getCurrentState().then(s => { if (s) { onState(s); renderNowInfo(); } }).catch(() => {});
+      if (v) showMsg(`ON AIR: ${(v.artist ? v.artist + ' - ' : '') + v.title}`.toUpperCase(), 3000);
+    }
+  } finally { RB.busy = false; }
+}
+setInterval(() => { if (Date.now() - RB.npAt > 20000) rbPollNow(); }, 5000);
+// a station just started: asked once it plays, not 20 s later
+function rbStarted() { RB.np = null; RB.npAt = 0; setTimeout(rbPollNow, 4000); }
+// the player's state with the song on air in place of the station (the station becomes the album)
+function rbOnAir(ct, sid) {
+  const np = RB.np;
+  if (!np || np.id !== sid || !np.title || !ct) return;
+  const station = ct.name;
+  ct.name = np.title;
+  ct.artists = [{ name: np.artist || station, uri: '' }];
+  ct.album = { ...ct.album, name: station };
+}
