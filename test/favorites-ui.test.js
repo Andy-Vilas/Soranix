@@ -86,3 +86,14 @@ test('the sidebar of every service starts with Favorites and Recent', () => {
   const ytm = fs.readFileSync(path.join(__dirname, '..', 'ytm.js'), 'utf8'), local = fs.readFileSync(path.join(__dirname, '..', 'local.js'), 'utf8');
   for (const [f, src] of [['app.js', APP], ['ytm.js', ytm], ['local.js', local]]) assert.match(src, /const nodes = [^\n]*\n\s*\.\.\.sxTreeNodes\(\),/, f);
 });
+
+// (it once hooked #cards, made only when the library first shows cards: the player's start stopped
+//  there, with no skin, no sidebar and no service switch)
+test('the Favorites menus hook only what the page has from the start', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const ids = new Set([...html.matchAll(/id="([\w-]+)"/g)].map(m => m[1]));
+  const setup = /^function setupSxMenus\(\) \{[\s\S]*?\n\}/m.exec(APP)[0];
+  const hooked = [...setup.matchAll(/\$\('#([\w-]+)'\)\.addEventListener/g)].map(m => m[1]);
+  assert.deepEqual(hooked.filter(id => !ids.has(id)), []);
+  assert.match(setup, /document\.addEventListener\('contextmenu'/);
+});

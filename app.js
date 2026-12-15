@@ -3709,9 +3709,10 @@ async function openSxList(id, push = true) {
   if (L.view === view) renderView();
 }
 // right-click on a Favorites or Recent card; on a liked list or playlist in the sidebar
+// (on the whole page: the card grid, #cards, is only made when the library first shows cards)
 function setupSxMenus() {
-  $('#cards').addEventListener('contextmenu', e => {
-    const c = e.target.closest('.ytcard'), v = L.view;
+  document.addEventListener('contextmenu', e => {
+    const c = e.target.closest?.('#cards .ytcard'), v = L.view;
     if (!c || !/^sx(fav|recent)$/.test(v?.node || '')) return;
     e.preventDefault(); e.stopPropagation();
     const it = v.rows[+c.dataset.i]?.sx; if (!it) return;
