@@ -1092,6 +1092,7 @@ async function ytStart(svc = 'ytm') {
   if (!YT.ready) { showMsg(W().up + ' DID NOT START - CHECK YOUR INTERNET', 6000); return; }
   ytCall('vol', S.vol);
   mixResume();   // switched over for the next song of a mixed playlist: play it
+  if (typeof remoteResume === 'function') remoteResume();   // (remote.js: switched over to play something the car picked)
   ytAccount();
   showMsg(W().up + (YT.signedIn ? ' READY - PRESS EJECT TO PICK SOMETHING' : ' READY - SIGN IN FROM THE LIBRARY FOR YOUR MUSIC'), 4000);
   ytLoadPlaylists();
