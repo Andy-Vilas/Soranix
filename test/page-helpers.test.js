@@ -50,3 +50,24 @@ test('the local songs\' server: what can\'t be served (416)', () => {
   assert.equal(byteRange('bytes=1000-', 1000), null);
   assert.equal(byteRange('bytes=500-100', 1000), null);
 });
+
+// Plex (issue #91): the server's music libraries in the library window's list, to pick one
+const pxLibraryNodes = take('plex.js', /^const pxLibraryNodes = [\s\S]*?\n\};/m, 'pxLibraryNodes');
+
+test('Plex libraries: several music libraries are listed under "Libraries", the one in use ticked', () => {
+  assert.deepEqual(pxLibraryNodes([{ id: '3', title: 'Music', on: true }, { id: '7', title: 'Classical', on: false }]), [
+    ['grp', 'Libraries'],
+    ['pxsec:3', '✓ Music', 1],
+    ['pxsec:7', 'Classical', 1],
+  ]);
+});
+
+test('Plex libraries: one library (or not known yet) shows no choice', () => {
+  assert.deepEqual(pxLibraryNodes([{ id: '3', title: 'Music', on: true }]), []);
+  assert.deepEqual(pxLibraryNodes([]), []);
+  assert.deepEqual(pxLibraryNodes(undefined), []);
+});
+
+test('Plex libraries: a library with no name still has a line', () => {
+  assert.deepEqual(pxLibraryNodes([{ id: '3', title: '', on: false }, { id: '7', title: 'Classical', on: true }])[1], ['pxsec:3', 'Music library 3', 1]);
+});
