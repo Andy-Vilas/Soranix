@@ -1620,23 +1620,52 @@ function runSearch(q, push = true) {
 }
 /* Discover new music: shown as a grid of covers. The last mix is kept, so opening it again (and
    at start, where it opens first) costs no requests; New mix makes a fresh one (4 searches). */
+/* Discover from your artists: artists related to a few of your top artists (Deezer's public list:
+   Spotify no longer gives apps genres or related artists), your own top artists left out, a few
+   songs each found on Spotify, no artist twice in a row. deps: relatedArtists, songsBy (cached a
+   week), pick (random choice), spread (spreadArtists). */
+async function discoverFromArtists(topNames, { relatedArtists, songsBy, shuffle, spread }, seeds = 3, artists = 8, each = 3) {
+  const mine = new Set(topNames.map(norm));
+  const from = shuffle(topNames.slice()).slice(0, seeds);
+  const related = [...new Set((await Promise.all(from.map(n => relatedArtists(n).catch(() => [])))).flat())]
+    .filter(n => !mine.has(norm(n)));
+  const picked = shuffle(related).slice(0, artists);
+  const odd = t => /\b(karaoke|instrumental|a ?cappella|acapella|originally performed|in the style of|tribute to|backing track)\b/i.test(`${t.name} ${t.album || ''}`);
+  const songs = (await Promise.all(picked.map(n => songsBy(n).catch(() => []))))
+    .flatMap(rows => shuffle(rows.filter(t => !odd(t))).slice(0, each));
+  return { from, artists: picked, rows: spread(songs) };
+}
 async function openDiscover(fresh = false) {
   const base = { node: 'discover', kind: 'cards', newMix: true, empty: 'Nothing found this time. Press New mix.' };
   const kept = !fresh && await DB.get('discoverMix');
-  if (kept?.rows?.length) { setView({ ...base, title: kept.title, sub: kept.sub, rows: kept.rows.slice(), savedAt: kept.at }); return discoverMore(L.view, kept.more); }
+  // (a mix is kept for a day: then a fresh one; New mix any time)
+  if (kept?.rows?.length && Date.now() - kept.at < 864e5) { setView({ ...base, title: kept.title, sub: kept.sub, rows: kept.rows.slice(), savedAt: kept.at }); return discoverMore(L.view, kept.more); }
   setView({ ...base, title: 'Discover new music', rows: [], loading: true });
   const view = L.view;
   const known = new Set(); let genres = [];
   // your top artists barely change: keep them for a day instead of asking every mix
   let top = await DB.get('topArtists');
-  if (!top || Date.now() - top.at > 24 * 3600000) {
+  if (!top || !top.names || Date.now() - top.at > 24 * 3600000) {
     try {
       const j = await api('/me/top/artists?limit=50&time_range=medium_term');
-      top = { at: Date.now(), ids: j.items.map(a => a.id), genres: j.items.flatMap(a => a.genres || []) };
+      top = { at: Date.now(), ids: j.items.map(a => a.id), names: j.items.map(a => a.name), genres: j.items.flatMap(a => a.genres || []) };
       DB.set('topArtists', top);
     } catch {}
   }
   if (top) { top.ids.forEach(id => known.add(id)); genres = top.genres.slice(); }
+  // first: artists like yours (Spotify's genres are mostly empty now); a random genre only if that finds nothing
+  if (top?.names?.length) {
+    const d = await discoverFromArtists(top.names, { relatedArtists, songsBy, shuffle: shuffleArr, spread: l => spreadArtists(l) });
+    if (d.rows.length) {
+      view.rows = d.rows.filter(t => !(t.artists || []).some(a => known.has(a.id)));
+      view.title = 'Discover: artists like ' + d.from.slice(0, 2).join(', ');
+      view.sub = 'Artists like ones you listen to (' + d.artists.slice(0, 4).join(', ') + (d.artists.length > 4 ? '...' : '') + '). New mix for others.';
+      if (view.rows.length) DB.set('discoverMix', { at: Date.now(), title: view.title, sub: view.sub, rows: view.rows, more: null });
+      view.loading = false;
+      if (L.view === view) renderView();
+      return;
+    }
+  }
   const fallback = !genres.length;
   if (fallback) genres = ['indie', 'alternative', 'hip hop', 'electronic', 'r&b', 'soul', 'house', 'jazz', 'rock', 'afrobeats', 'lo-fi', 'funk'];
   const g = genres[Math.floor(Math.random() * genres.length)];
