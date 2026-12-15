@@ -18,7 +18,8 @@ function take(re, name, deps = {}) {
 const window = { SxServices: { SERVICES, serviceInfo } };
 const SX_KIND = take(/^const SX_KIND = .*;$/m, 'SX_KIND');
 const sxSvcName = take(/^const sxSvcName = .*;$/m, 'sxSvcName', { window });
-const sxCards = take(/^const sxCards = [\s\S]*?\n\}\);$/m, 'sxCards', { sxSvcName, SX_KIND });
+const sxColor = take(/^const sxColor = .*;$/m, 'sxColor', { WEB: { px: { logoColor: '#E5A00D' } } });
+const sxCards = take(/^const sxCards = [\s\S]*?\n\}\);$/m, 'sxCards', { sxSvcName, SX_KIND, sxColor });
 const svcOfRow = t => (/^rb:/.test(t.uri) ? 'rb' : /^ti:/.test(t.uri) ? 'ti' : 'sp');
 const ROW_SVC = { rb: 'rb', ti: 'ti', sp: 'spotify' };
 const itemOf = YT => take(/^function sxItemOf\(r\) \{[\s\S]*?\n\}/m, 'sxItemOf', { YT, svcOfRow, ROW_SVC });
@@ -41,7 +42,10 @@ test('a list without a cover of its own: its songs\' covers, else the service\'s
   assert.equal(own.img, 'gym.jpg', 'its own cover first'); assert.equal(own.collage, undefined);
   same(collage.collage, four, 'four songs\' covers: a 2x2 collage'); assert.equal(collage.img, '');
   assert.equal(one.img, 'x.jpg', 'fewer than four: the first'); assert.equal(one.collage, undefined);
-  assert.equal(none.img, 'logo-px.png', 'none known yet: the service\'s logo');
+  assert.equal(none.img, '', 'none known yet: no full-size picture');
+  same(none.tile, { name: 'Plex', color: '#E5A00D', logo: 'logo-px.png' }, '...a tile: a small icon and the service\'s name, in its colour');
+  assert.equal(own.tile, undefined); assert.equal(collage.tile, undefined); assert.equal(one.tile, undefined);
+  assert.equal(sxColor('spotify'), '#1DB954'); assert.equal(sxColor('zz'), '#33FF33');
 });
 
 test('the service\'s logo: Soranix\'s badge in its colour (drawn once), Spotify\'s as it is', async () => {
@@ -55,6 +59,8 @@ test('the service\'s logo: Soranix\'s badge in its colour (drawn once), Spotify\
 
 test('the cards show a collage when a row has one', () => {
   assert.match(APP, /r\.collage \? `<div class="art collage">/);
+  assert.match(APP, /r\.tile \? `<div class="art tile" style="--tc:/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8'), /\.ytcard \.art\.tile img\{width:28%/, 'the icon small');
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8'), /\.ytcard \.art\.collage\{display:grid;grid-template-columns:1fr 1fr/);
 });
 

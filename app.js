@@ -1320,7 +1320,8 @@ function renderView() {
         const wide = r.type === 'track' && r.mvt && r.mvt !== 'MUSIC_VIDEO_TYPE_ATV';   // videos: 16:9
         const sub = r.type === 'track' ? r.artist : r.artist || r.owner || r.genres || '';
         return `<div class="ytcard${wide ? ' wide' : ''}" data-i="${i}"${r.type === 'track' ? ' draggable="true"' : ''} title="${esc(r.name)}${sub ? ' - ' + esc(sub) : ''}">` +
-          (r.collage ? `<div class="art collage">${r.collage.map(u => `<img src="${esc(u)}" alt="" loading="lazy">`).join('')}</div>`
+          (r.tile ? `<div class="art tile" style="--tc:${esc(r.tile.color)}">${r.tile.logo ? `<img src="${esc(r.tile.logo)}" alt="">` : ''}<span>${esc(r.tile.name)}</span></div>`
+            : r.collage ? `<div class="art collage">${r.collage.map(u => `<img src="${esc(u)}" alt="" loading="lazy">`).join('')}</div>`
             : `<div class="art">${r.imgLarge || r.img ? `<img src="${esc(r.imgLarge || r.img)}" alt="" loading="lazy">` : ''}</div>`) +
           `<div class="t">${esc(r.name)}</div><div class="s">${esc(sub)}</div></div>`;
       }).join('');
@@ -3661,12 +3662,15 @@ const sxTreeNodes = () => (sxOn() ? [['grp', 'Across your services'], ['sxfav', 
 // no cover of its own (a liked list) and no songs' covers yet: Soranix's badge in the service's
 // colour (as the player's logo; drawn once and kept: redLogoUrl), Spotify's in its own green
 const sxLogo = svc => new Promise(res => (svc !== 'spotify' && typeof WEB === 'object' && WEB[svc] && typeof redLogoUrl === 'function' ? redLogoUrl(res, svc) : res('icons/badge.png')));
+const sxColor = svc => (svc === 'spotify' ? '#1DB954' : (typeof WEB === 'object' && WEB[svc]?.logoColor) || '#33FF33');
 // what's kept, as library cards: its own cover, else its songs' covers (four: a 2x2 collage; fewer:
-// the first), else the service's logo (logos: service -> picture)
+// the first), else a tile: a small Soranix icon in the service's colour and its name (logos:
+// service -> the icon)
 const sxCards = (items, logos = {}) => items.map(it => {
-  const covers = it.covers || [], img = it.img || (covers.length && covers.length < 4 ? covers[0] : '') || (covers.length ? '' : logos[it.svc] || '');
+  const covers = it.covers || [], img = it.img || (covers.length && covers.length < 4 ? covers[0] : '');
   return { type: 'sx', id: it.key, uri: 'sx:' + it.key, name: it.name || sxSvcName(it.svc), artist: sxSvcName(it.svc) + ' · ' + (SX_KIND[it.kind] || it.kind),
-    img, imgLarge: img, ...(!img && covers.length >= 4 ? { collage: covers.slice(0, 4) } : {}), sx: it };
+    img, imgLarge: img, ...(!img && covers.length >= 4 ? { collage: covers.slice(0, 4) } : {}),
+    ...(!img && !covers.length ? { tile: { name: sxSvcName(it.svc), color: sxColor(it.svc), logo: logos[it.svc] || '' } } : {}), sx: it };
 });
 // a library row (or one of Spotify's playlists) as something to keep; null when it can't be
 function sxItemOf(r) {
