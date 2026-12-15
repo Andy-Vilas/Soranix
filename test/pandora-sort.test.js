@@ -41,12 +41,28 @@ test('a station playing is noted once a minute at most, and the list follows it'
   assert.equal(drawn, 2, 'A to Z: nothing to move');
 });
 
-test('the menu offers the three orders, the one in use ticked', () => {
+test('the menu offers the three orders, the one in use ticked; a choice re-sorts the sidebar and Discover\'s tiles', () => {
   const store = { pdSort: 'az' }, LS = { get: (k, d) => (k in store ? store[k] : d), set: (k, v) => { store[k] = v; } };
-  let drawn = 0;
+  let drawn = 0, home = 0;
+  const L = { view: { node: 'ythome' } };
   const pdSortNow = take(/^const pdSortNow = .*;$/m, 'pdSortNow', { LS });
-  const items = take(/^const pdSortItems = [\s\S]*?\n\];$/m, 'pdSortItems', { LS, pdSortNow, ytRenderTree: () => drawn++ })();
+  const pdSortSet = take(/^function pdSortSet\(k\) \{.*\}$/m, 'pdSortSet', { LS, L, ytRenderTree: () => drawn++, ytHome: () => home++ });
+  const items = take(/^const pdSortItems = [\s\S]*?\n\];$/m, 'pdSortItems', { pdSortNow, pdSortSet })();
   assert.deepEqual(items.map(i => i.check), [false, true, false]);
   items[0].fn();
-  assert.equal(store.pdSort, 'recent'); assert.equal(drawn, 1);
+  assert.equal(store.pdSort, 'recent'); assert.equal(drawn, 1); assert.equal(home, 1, 'Discover showing: its tiles too');
+  L.view = { node: 'ytliked' }; items[2].fn();
+  assert.equal(store.pdSort, 'pandora'); assert.equal(home, 1, 'not showing: left alone');
+});
+
+test('Discover\'s station tiles: Shuffle first, then in the order chosen', () => {
+  const store = { pdSort: 'recent', pdPlayedAt: { b: 5 } }, LS = { get: (k, d) => (k in store ? store[k] : d) };
+  const pdSortNow = take(/^const pdSortNow = .*;$/m, 'pdSortNow', { LS });
+  const order = take(/^const pdStationOrder = [\s\S]*?\n\};$/m, 'pdStationOrder', { LS, pdSortNow, pdSorted });
+  const items = [{ id: 'a', name: 'Zed', sub: 'Station' }, { id: 'q', name: 'QuickMix', sub: 'Shuffle • all your stations' }, { id: 'b', name: 'Abba', sub: 'Station' }];
+  assert.deepEqual(order(items).map(x => x.id), ['q', 'b', 'a']);
+  store.pdSort = 'az';
+  assert.deepEqual(order(items).map(x => x.id), ['q', 'b', 'a']);
+  store.pdSort = 'pandora'; store.pdPlayedAt = {};
+  assert.deepEqual(order(items).map(x => x.id), ['q', 'a', 'b']);
 });

@@ -987,6 +987,8 @@ async function ytHome() {
     let list = YT.svc === 'ytm' ? HOME_WANT.map(w => shelves.find(s => match(s, w))).filter(Boolean) : shelves.slice(0, 10);
     if (!list.length) list = shelves.slice(0, 6);   // YouTube Music named them differently: its first ones
     // each section keeps what it has loaded; More adds the next part of the selected one
+    // (Pandora: your stations as the sidebar has them: Shuffle, then in the order you chose)
+    if (YT.svc === 'pd' && list[0]?.title === 'Your stations') list = [{ ...list[0], items: pdStationOrder(list[0].items) }, ...list.slice(1)];
     const st = list.map(s => ({ title: s.title, rows: s.items.map(ytItem).filter(Boolean), more: s.more, next: null, opened: false, busy: false, done: false }));
     const show = k => { view.tabKey = String(k); view.rows = st[k]?.rows || []; view.empty = 'Nothing here right now.'; };
     const cur = () => st[+view.tabKey];

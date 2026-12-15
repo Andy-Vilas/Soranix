@@ -68,6 +68,8 @@ function pdSorted(list, how, playedAt) {
   return list.map((p, i) => [p, i]).sort((x, y) => ((playedAt[y[0].id] || 0) - (playedAt[x[0].id] || 0)) || x[1] - y[1]).map(x => x[0]);
 }
 const pdSortNow = () => LS.get('pdSort', 'recent');
+// a new order: the sidebar, and Discover's tiles when they're showing
+function pdSortSet(k) { LS.set('pdSort', k); ytRenderTree(); if (L.view?.node === 'ythome') ytHome(); }
 function pdPlayed(station) {
   if (!station) return;
   const at = LS.get('pdPlayedAt', {});
@@ -75,11 +77,16 @@ function pdPlayed(station) {
   at[station] = Date.now(); LS.set('pdPlayedAt', at);
   if (YT.svc === 'pd' && pdSortNow() === 'recent') ytRenderTree();
 }
+// your stations (Discover's tiles): Shuffle first, then sorted as the sidebar is
+const pdStationOrder = items => {
+  const quick = items.filter(x => /^Shuffle/.test(x.sub || ''));
+  return [...quick, ...pdSorted(items.filter(x => !quick.includes(x)), pdSortNow(), LS.get('pdPlayedAt', {}))];
+};
 // right-click on one of your stations: how they're sorted
 const pdSortItems = () => [
-  { label: 'Stations: recently played first', check: pdSortNow() === 'recent', fn: () => { LS.set('pdSort', 'recent'); ytRenderTree(); } },
-  { label: 'Stations: A to Z', check: pdSortNow() === 'az', fn: () => { LS.set('pdSort', 'az'); ytRenderTree(); } },
-  { label: 'Stations: in Pandora\'s order', check: pdSortNow() === 'pandora', fn: () => { LS.set('pdSort', 'pandora'); ytRenderTree(); } },
+  { label: 'Stations: recently played first', check: pdSortNow() === 'recent', fn: () => pdSortSet('recent') },
+  { label: 'Stations: A to Z', check: pdSortNow() === 'az', fn: () => pdSortSet('az') },
+  { label: 'Stations: in Pandora\'s order', check: pdSortNow() === 'pandora', fn: () => pdSortSet('pandora') },
 ];
 const pdRoute = async (fn, args) => {
   if (fn in PD_LOCAL) return PD_LOCAL[fn](...args);
@@ -160,5 +167,5 @@ function pdStationItems(r) {
     if (!(await winConfirm(`Delete the Pandora station "${p.name}"?`, { title: 'DELETE STATION', ok: 'Delete' }))) return;
     try { await pdApi('deleteStation', p.id); showMsg('STATION DELETED', 2000); ytLoadPlaylists(true); }
     catch (e) { showMsg('PANDORA: ' + e.message.toUpperCase(), 4000); }
-  } }];
+  } }, '-', ...pdSortItems()];
 }
