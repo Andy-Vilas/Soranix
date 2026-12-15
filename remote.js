@@ -171,7 +171,7 @@
     // (a switch from the library's Favorites or Recent: back there once the other service is ready,
     //  not on that service's start page)
     switchTo: svc => {
-      const node = root.L?.view?.node || '';
+      const node = (typeof L === 'object' && L?.view?.node) || '';   // (app.js's own const, not on window)
       if (/^sx(fav|recent)$/.test(node)) store.set('sxReturnTo', { node, at: Date.now() });
       switchService(svc);
     },

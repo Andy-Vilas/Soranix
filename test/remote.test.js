@@ -364,7 +364,9 @@ test('in the page: switched for the car, then played once the service is ready',
 
 test('in the page: a switch from the library\'s Favorites comes back to Favorites, not the service\'s start page', async () => {
   const opened = [];
-  const { w, did, store } = inPage({ L: { view: { node: 'sxfav' } } });
+  const { w, did, store } = inPage({ L: undefined });
+  vm.runInContext("const L = { view: { node: 'sxfav' } };", w);   // (as app.js: a const, not on window)
+  assert.equal(w.L, undefined);
   await w.remoteCommand('play_item', { item: { svc: 'ti', kind: 'station', id: 's9' } });
   same(did, [['switch', 'ti']]);
   const again = inPage({ YT: { on: true, svc: 'ti', ready: true }, openNode: id => opened.push(id) });
