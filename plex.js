@@ -137,16 +137,26 @@ const pxLibraryNodes = sections => {
 };
 async function pxLoadSections() {
   try { PX.sections = await pxApi('sections'); } catch { PX.sections = []; }
+  // the library used last time is gone from the server: its kept lists go too
+  const now = PX.sections.find(x => x.on)?.id, was = LS.get('pxSection', '');
+  if (now && now !== was) {
+    LS.set('pxSection', now);
+    if (was) { await pxForgetLists(); if (YT.on && YT.svc === 'px') ytOpenNode('ythome'); }
+  }
   if (YT.on && YT.svc === 'px') ytRenderTree();
+}
+// what was kept from another library (Discover, Liked, top rated, searches)
+async function pxForgetLists() {
+  for (const k of await DB.keys()) if (k.startsWith('px:')) await DB.del(k);
+  PX.starredNow = null;
+  pxStarredRefresh().catch(() => {});
 }
 async function pxPickSection(id) {
   if (PX.sections.find(x => x.id === id)?.on) return ytOpenNode('ythome');
   try {
     PX.sections = await pxApi('setSection', id);
-    // what was kept from the other library (Discover, Liked, top rated, searches) goes
-    for (const k of await DB.keys()) if (k.startsWith('px:')) await DB.del(k);
-    PX.starredNow = null;
-    pxStarredRefresh().catch(() => {});
+    LS.set('pxSection', id);
+    await pxForgetLists();
     showMsg('PLEX LIBRARY: ' + String(PX.sections.find(x => x.on)?.title || '').toUpperCase(), 2500);
   } catch (e) { showMsg('PLEX: ' + e.message.toUpperCase(), 4500); }
   ytOpenNode('ythome');
