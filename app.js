@@ -1310,6 +1310,9 @@ function renderView() {
   // a grid of covers instead of the table (YouTube Music's Discover)
   const cardsMode = v.kind === 'cards';
   if (!cardsMode) $('#lib-newmix').style.display = 'none';
+  // (a view with an order to choose, Pandora's Discover: one button at the bottom, the order now)
+  $('#lib-sort').style.display = v.sort ? '' : 'none';
+  if (v.sort) { $('#lib-sort').textContent = v.sort.label(); $('#lib-sort').onclick = v.sort.next; }
   $('#grid').style.display = cardsMode ? 'none' : '';
   let cards = $('#cards');
   if (!cards) { cards = document.createElement('div'); cards.id = 'cards'; cards.className = 'ytcards'; $('.tablewrap').appendChild(cards); }

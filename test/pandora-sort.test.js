@@ -77,5 +77,8 @@ test('the button: the order now; each click the next one, round and round', () =
   store.pdSort = 'az'; assert.equal(label(), 'Sort: A to Z'); assert.equal(next(), 'pandora');
   store.pdSort = 'pandora'; assert.equal(label(), "Sort: Pandora's order"); assert.equal(next(), 'recent');
   const ytm = fs.readFileSync(path.join(__dirname, '..', 'ytm.js'), 'utf8');
-  assert.match(ytm, /if \(YT\.svc === 'pd'\) view\.actions = \[\[pdSortLabel\(\), \(\) => pdSortSet\(pdSortNext\(\)\)\]\];/, 'on Pandora\'s Discover');
+  assert.match(ytm, /if \(YT\.svc === 'pd'\) view\.sort = \{ label: pdSortLabel, next: \(\) => pdSortSet\(pdSortNext\(\)\) \};/, 'on Pandora\'s Discover');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  assert.match(html, /id="lib-more">More<\/button>[\s\S]*?id="lib-sort"/, 'at the bottom, with More');
+  assert.match(app, /\$\('#lib-sort'\)\.style\.display = v\.sort \? '' : 'none';/);
 });

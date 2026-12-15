@@ -979,7 +979,7 @@ const HOME_WANT = ['Listen again', 'Music videos for you', 'Featured playlists f
 async function ytHome() {
   const view = { node: 'ythome', title: 'Discover new music', sub: 'Picked for you by ' + W().name, kind: 'cards', rows: [], loading: true };
   // (Pandora: one button, the stations' order: the sidebar and the tiles follow it)
-  if (YT.svc === 'pd') view.actions = [[pdSortLabel(), () => pdSortSet(pdSortNext())]];
+  if (YT.svc === 'pd') view.sort = { label: pdSortLabel, next: () => pdSortSet(pdSortNext()) };
   setView(view);
   try {
     const shelves = await ytCached('home', YT_KEEP.list, () => ytCall('home'));
