@@ -256,6 +256,8 @@ if (IS_LINUX && !process.argv.some(a => /^--ozone-platform(=|$)/.test(a)) && pro
 const PREVIEW = { until: 0, keys: false };
 // what Windows does with helpers and the registry, done the Mac / Linux way
 const PORTED = IS_WIN ? null : require('./mac-linux.js');
+// and what Soranix asks Windows itself for
+const WINDOWS = IS_WIN ? require('./windows-audio.js') : null;
 let win = null;   // the see-through layer that draws every Soranix window
 let host = null;  // small player-sized window: the one the taskbar and Alt-Tab show
 if (IS_WIN) app.setAppUserModelId('Soranix');
@@ -858,23 +860,15 @@ app.whenReady().then(async () => {
       if (p.x < wa.x || p.y < wa.y || p.x >= wa.x + wa.width || p.y >= wa.y + wa.height || PREVIEW.keys) PREVIEW.until = Date.now() + 1500;
     }
   }, 40);
-  // Balance: a tiny helper sets the left/right volume of Soranix's own sound in Windows
-  // (the same per-app volume the Windows mixer uses). It quits when Soranix does.
-  let balancer = null;
-  try {
-    const exe = path.join(ROOT, 'helpers', 'balance.exe');
-    if (IS_WIN && fs.existsSync(exe)) {
-      balancer = spawn(exe, [path.parse(process.execPath).name], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
-      // the helper says when Alt or the Windows key is held (Alt-Tab / Win+Tab show previews)
-      let buf = '';
-      balancer.stdout.on('data', d => {
-        buf += d; const lines = buf.split(/\r?\n/); buf = lines.pop();
-        for (const l of lines) if (l.startsWith('preview ')) { PREVIEW.keys = l.endsWith('1'); if (PREVIEW.keys) PREVIEW.until = Date.now() + 1500; }
-      });
-      balancer.on('error', () => { balancer = null; });
-      balancer.on('exit', () => { balancer = null; });
-    }
-  } catch { balancer = null; }
+  // Balance and ducking on Windows, and whether a window preview shows (Alt-Tab, Win+Tab, the taskbar)
+  if (WINDOWS) {
+    WINDOWS.start();
+    app.on('will-quit', WINDOWS.stop);
+    try {
+      const showing = WINDOWS.previewWatcher();
+      setInterval(() => { PREVIEW.keys = showing(); if (PREVIEW.keys) PREVIEW.until = Date.now() + 1500; }, 50);
+    } catch (e) { console.warn('[previews]', e.message); }
+  }
   // Settings > Global hotkeys: these work even while another app or a game has the keyboard.
   // Each command takes the first of its key combinations that no other program uses yet.
   // Answers which keys each command got (none: every choice was taken).
@@ -953,15 +947,12 @@ app.whenReady().then(async () => {
   // Settings > Lower music while someone talks: how much quieter (0 = off)
   ipcMain.on('duck', (_e, v) => {
     const n = Math.max(0, Math.min(100, Math.round(+v || 0)));
-    try { balancer?.stdin.write(`duck ${n}\n`); } catch {}
-    PORTED?.setDuck(n);
+    (WINDOWS || PORTED).setDuck(n);
   });
   ipcMain.on('balance', (_e, v) => {
     const n = Math.max(-100, Math.min(100, Math.round(+v || 0)));
-    try { balancer?.stdin.write(`pan ${n}\n`); } catch {}
-    PORTED?.balance(n);
+    (WINDOWS || PORTED).balance(n);
   });
-  app.on('before-quit', () => { try { balancer?.kill(); } catch {} });
 
   // ---- the tray icon (Settings > Close to tray): click = show / hide; right-click = a small menu
   function trayMake() {

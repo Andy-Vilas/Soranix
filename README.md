@@ -440,19 +440,19 @@ lipo -create voice-arm64 voice-x86_64 -output helpers/voice-mac && rm voice-arm6
 | `chat.js` | Song comments in IRC style (SoundCloud and YouTube Music) |
 | `downloads.js`, `import-dl.js` | Downloads (yt-dlp and ffmpeg) and playlist import |
 | `index.html`, `style.css` | Windows and theme |
-| `helpers/balance.cs` | The small Windows helper for left/right balance |
+| `windows-audio.js` | Windows: left/right balance, lower music while someone talks (through [koffi](https://koffi.dev)) |
 | `skin.js` | Classic Winamp skins (.wsz): reads them and dresses every window |
 | `link-watch.js` | Notices copied music links |
 | `installer/` | WiX installer definition and build script |
 | `electron-builder.yml`, `scripts/vmp-sign.js` | Mac and Linux packaging, and castLabs signing for Mac ([docs/SIGNING.md](docs/SIGNING.md)) |
 | `.github/workflows/` | The GitHub Actions builds: the Windows MSI, and Mac and Linux |
-| `mac-linux.js`, `helpers/voice.swift` | Mac and Linux versions of what the Windows helpers do |
+| `mac-linux.js`, `helpers/voice.swift` | Mac and Linux versions of what `windows-audio.js` and the registry do on Windows |
 | `scripts/smoke-test.js`, `scripts/feature-test.js` | Start the Mac and Linux builds on GitHub and try their features |
 | `icons/` | App icons and the scripts that make them |
 
 ## Credits
 
-Electron ([castLabs build with Widevine](https://github.com/castlabs/electron-releases), MIT), [Butterchurn](https://github.com/jberg/butterchurn) and Butterchurn presets (MIT), [hls.js](https://github.com/video-dev/hls.js) (Apache 2.0), [LRCLIB](https://lrclib.net), [MusicBrainz](https://musicbrainz.org), Wikipedia, Deezer API, [Radio Browser](https://www.radio-browser.info/), [Last.fm API](https://www.last.fm/api). Downloads use [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense) and [FFmpeg](https://ffmpeg.org) (GPL), fetched on first use and not shipped with Soranix.
+Electron ([castLabs build with Widevine](https://github.com/castlabs/electron-releases), MIT), [Butterchurn](https://github.com/jberg/butterchurn) and Butterchurn presets (MIT), [hls.js](https://github.com/video-dev/hls.js) (Apache 2.0), [koffi](https://koffi.dev) (MIT), [LRCLIB](https://lrclib.net), [MusicBrainz](https://musicbrainz.org), Wikipedia, Deezer API, [Radio Browser](https://www.radio-browser.info/), [Last.fm API](https://www.last.fm/api). Downloads use [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense) and [FFmpeg](https://ffmpeg.org) (GPL), fetched on first use and not shipped with Soranix.
 
 Built-in skins: Classic (the default) in four colors, Bento Classified by [Victhor](https://victhor.deviantart.com/) and Nucleo NLog. All rights stay with their authors; see [skins/CREDITS.txt](skins/CREDITS.txt).
 
