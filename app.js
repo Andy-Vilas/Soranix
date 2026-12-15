@@ -269,6 +269,8 @@ function initPlayer() {
   let errs = [];
   p.addListener('playback_error', ({ message }) => {
     console.log('[sdk] playback_error', message);
+    // (pausing with nothing loaded, as switching to another service does: nothing went wrong)
+    if (/no list was loaded/i.test(message || '')) return;
     const now = Date.now(); errs = errs.filter(t => now - t < 15000); errs.push(now);
     if (errs.length >= 2) {
       errs = [];
