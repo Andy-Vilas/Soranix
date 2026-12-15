@@ -1831,5 +1831,20 @@
     "*|__I18N_0__ songs": "__I18N_0__ lagu",
     "*|your Mac": "Mac anda",
     "*|your computer": "komputer anda"
-  }
+  },
+  "Favorites": "Kegemaran",
+  "Add to Favorites": "Tambah ke Kegemaran",
+  "Add station to Favorites": "Tambah stesen ke Kegemaran",
+  "Add \"__I18N_0__\" to Favorites": "Tambah \"__I18N_0__\" ke Kegemaran",
+  "Add Favorites from a file...": "Tambah Kegemaran daripada fail...",
+  "Replace Favorites with a file...": "Ganti Kegemaran dengan fail...",
+  "Save Favorites to a file...": "Simpan Kegemaran ke fail...",
+  "Open Favorites": "Buka Kegemaran",
+  "Remove from Favorites": "Buang daripada Kegemaran",
+  "Move to the start": "Pindah ke awal",
+  "Recent": "Terkini",
+  "Across your services": "Merentas perkhidmatan anda",
+  "All your services": "Semua perkhidmatan anda",
+  "Nothing played yet.": "Belum ada yang dimainkan.",
+  "Nothing here yet: right-click a playlist, album or radio station and pick Add to Favorites.": "Belum ada apa-apa di sini: klik kanan senarai main, album atau stesen radio dan pilih Tambah ke Kegemaran."
 }

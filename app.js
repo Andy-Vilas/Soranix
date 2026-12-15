@@ -1267,6 +1267,7 @@ function renderTree() {
   if (typeof locOn === 'function' && locOn()) return lfRenderTree();
   if (YT.on) return ytRenderTree();
   const nodes = filteredNodes() || [
+    ...sxTreeNodes(),
     ['grp', 'Find music'], ['search', 'Search Spotify'], ['discover', 'Discover new music'], ['pdiscover', 'Discover podcasts'],
     ['grp', 'Your library'], ['liked', 'Liked Songs'], ['recent', 'Recently Played'], ['toptracks', 'Your Top Songs'], ['topartists', 'Your Top Artists'], ['savedalbums', 'Saved Albums'],
     ['grp', 'Playlists' + (S.playlists.length ? ` (${S.playlists.length})` : '')],
@@ -1405,6 +1406,7 @@ async function loadMore() {
 }
 
 async function openNode(id) {
+  if (id === 'sxfav' || id === 'sxrecent') return openSxList(id);
   if (id === 'mixnew') { const l = await mixNew(); if (l) mixOpen(l.id); return; }
   if (id.startsWith('mix:')) { L.node = id; renderTree(); return mixOpen(id.slice(4)); }
   if (typeof locOn === 'function' && locOn()) return lfOpenNode(id);
@@ -2301,6 +2303,9 @@ async function songMenu(e, tracks, src) {
     { label: 'Add to queue', key: 'Q', fn: () => addToQueue(tracks) },
     src.from !== 'pl' && { label: 'Add to Soranix playlist', key: 'E', fn: () => { const n = plAdd(tracks, false); showMsg(`ADDED ${songs(n).toUpperCase()} TO PLAYLIST`); } },
     { label: 'Add to My playlists', key: 'M', sub: () => mixMenu(tracks) },
+    // (a radio station: kept as one; the song playing: the list or station it's playing from)
+    one && sxItemOf(one) ? { label: 'Add station to Favorites', fn: () => sxFavorite(sxItemOf(one)) }
+      : src.from === 'now' && sxPlaying() && sxFavItem(sxPlaying()) && { label: `Add "${sxPlaying().name}" to Favorites`, fn: () => sxFavorite(sxPlaying()) },
     one && svcOfRow(one) === 'lf' && { label: 'Show in folder', fn: () => window.desktop?.lf?.('show-in-folder', one.id), _svc: true },
     src.from === 'lib' && L.view?.mixId && { label: 'Remove from this mixed playlist', key: 'Del', fn: () => mixRemove(mixById(L.view.mixId), tracks) },
     src.from === 'lib' && L.view?.mixId && one && { label: 'Move up', fn: () => mixMove(mixById(L.view.mixId), one, -1) },
@@ -2348,6 +2353,7 @@ function containerMenu(e, r) {
     { label: 'Open', key: 'Enter', fn: () => activateRow(L.view.rows.indexOf(r)) },
     r.type !== 'artist' && { label: 'Play', fn: () => { L.sel = new Set([L.view.rows.indexOf(r)]); libSend(true); } },
     r.type !== 'artist' && { label: 'Add to Soranix playlist', key: 'E', fn: () => { L.sel = new Set([L.view.rows.indexOf(r)]); libSend(false); } },
+    sxFavItem(sxItemOf(r)),
     '-',
     { label: 'Share', key: 'S', sub: [
       { label: 'Copy link', fn: () => copyText(`https://open.spotify.com/${r.type}/${r.id}`, 'LINK') },
@@ -2452,6 +2458,7 @@ function settingsItems() {
   return [
     { label: 'Language: ' + currentLanguageName, sub: async () => { await window.I18n?.ready; return (window.I18n?.languages || [{ code: 'en', name: 'English' }]).map(x => ({ label: x.name, check: window.I18n?.language === x.code, fn: async () => { await window.I18n?.setLanguage(x.code); closeMenus(); showMsg(window.I18n?.t('Language changed to ' + x.name) || ('Language changed to ' + x.name), 1800); } })); } },
     { label: 'Music service: ' + (YT.on ? W().name : 'Spotify'), sub: serviceMenu },
+    ...(sxOn() ? [{ label: 'Favorites', sub: sxSettingsItems }] : []),
     { label: 'Discord activity...', fn: discordSettings },
     { label: 'Last.fm' + (lfOn() ? ' (scrobbling)' : ''), sub: lastfmItems },
     { label: 'Spotify mode: ' + (typeof spfOn === 'function' && spfOn() ? 'Free (YouTube Music audio)' : 'Premium (Client ID)'), disabled: !window.desktop?.spw || YT.on, sub: () => [
@@ -2559,7 +2566,7 @@ function reveal() {
 }
 setTimeout(reveal, 3000);   // whatever happens, never stay invisible
 async function boot() {
-  setupPixelText(); setupWindows(); setupMain(); setupUpNext(); setupPL(); setupLib(); setupKeys(); setupContextMenus(); setupLyrics(); setupNowPlaying(); setupPlaylistMenus(); setupArtistWindow(); setupMilkdrop(); setupQueueWin(); setupVisualizer(); setupEq(); setupReorder(); setupMini(); setupMyLists();
+  setupPixelText(); setupWindows(); setupMain(); setupUpNext(); setupPL(); setupLib(); setupKeys(); setupContextMenus(); setupLyrics(); setupNowPlaying(); setupPlaylistMenus(); setupSxMenus(); setupArtistWindow(); setupMilkdrop(); setupQueueWin(); setupVisualizer(); setupEq(); setupReorder(); setupMini(); setupMyLists();
   renderStatus();
   skinStart();   // the skin you wear (main menu > Skins): before Choose your music, so it wears it too
   songExtrasStart();   // Settings > Song on the taskbar button / Song popup
@@ -3630,6 +3637,7 @@ function playlistMenu(e, p) {
         .map(x => ({ label: x.name, fn: async () => { const t = await playlistTracks(p); if (t.length) addToPlaylist(t, x); } })),
     ] },
     { label: PINS.has(p.id) ? 'Unpin playlist' : 'Pin playlist', fn: () => togglePin(p) },
+    sxFavItem(sxItemOf({ ...p, type: 'playlist' })),
     window.desktop?.dl && { label: 'Download...', disabled: !canList, fn: async () => { const t = await playlistTracks(p); if (t.length) downloadSongs(t, p.name); } },
     '-',
     { label: 'Share', key: 'S', sub: [
@@ -3639,6 +3647,121 @@ function playlistMenu(e, p) {
   ].filter(Boolean);
   if (!canList) libStatus(noList + '. Play still works.');
   openMenu(e, items);
+}
+/* ------------------------------------------------------------------ Favorites and Recent, across services (remote.js)
+   Add to Favorites keeps a playlist, album, liked list or radio station of any service; Recent is
+   what you played (the list or station, not each song). Both open at the top of every library as
+   covers; a click plays it, switching service first when it's another one's. The car (Android
+   Auto) shows the same lists. A favorite opens fresh each time (a playlist's songs as they are now). */
+const SX_KIND = { liked: 'liked list', playlist: 'playlist', album: 'album', station: 'station', artist: 'artist', podcast: 'podcast', view: 'list' };
+const sxOn = () => typeof remoteCommand === 'function';
+const sxSvcName = k => window.SxServices?.serviceInfo(k)?.name || k;
+const sxTreeNodes = () => (sxOn() ? [['grp', 'Across your services'], ['sxfav', 'Favorites'], ['sxrecent', 'Recent']] : []);
+// no cover of its own (a liked list): a tile in the service's colour, its name and what it is
+const SX_MARK = { liked: '♥', station: '((•))', playlist: '≡', album: '◉', podcast: '🎙', artist: '♪', view: '≡' };
+const sxColor = svc => (svc === 'spotify' ? '#1DB954' : (typeof WEB === 'object' && WEB[svc]?.logoColor) || '#3f3');
+const sxTile = it => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#111"/>` +
+  `<rect x="5" y="5" width="90" height="90" rx="8" fill="none" stroke="${sxColor(it.svc)}" stroke-width="3"/>` +
+  `<text x="50" y="44" font-family="sans-serif" font-size="12" fill="${sxColor(it.svc)}" text-anchor="middle">${sxSvcName(it.svc).replace(/[<&]/g, '')}</text>` +
+  `<text x="50" y="72" font-family="sans-serif" font-size="22" fill="${sxColor(it.svc)}" text-anchor="middle">${SX_MARK[it.kind] || '♪'}</text></svg>`);
+// what's kept, as library cards
+const sxCards = items => items.map(it => ({ type: 'sx', id: it.key, uri: 'sx:' + it.key, name: it.name || sxSvcName(it.svc),
+  artist: sxSvcName(it.svc) + ' · ' + (SX_KIND[it.kind] || it.kind), img: it.img || sxTile(it), imgLarge: it.img || sxTile(it), sx: it }));
+// a library row (or one of Spotify's playlists) as something to keep; null when it can't be
+function sxItemOf(r) {
+  if (!r) return null;
+  const svc = YT.on ? YT.svc : 'spotify', img = r.imgLarge || r.img || '', row = svcOfRow(r);
+  if (r.type === 'track') return row === 'rb' || row === 'ti' ? { svc: ROW_SVC[row], kind: 'station', id: String(r.id), name: r.name, img } : null;
+  if (r.type === 'album') return { svc, kind: 'album', id: String(r.id), name: r.name, sub: r.artist || '', img };
+  if (r.type === 'playlist') return { svc, kind: 'playlist', id: String(r.id), name: r.name, sub: r.owner || '', img };
+  return null;
+}
+const sxError = (r, it) => ({
+  not_set_up: `${sxSvcName(it.svc)} is not set up here`, nothing_to_play: 'Nothing to play there',
+  player_not_ready: 'The player is still starting - try again in a second', could_not_load: `Could not load ${it.name}: ${r.message}`,
+}[r.error] || 'Could not play it: ' + r.error).toUpperCase();
+async function sxPlay(it) {
+  const r = await remoteCommand('play_item', { item: it, start: it.index || 0 });
+  if (r.switching) showMsg(`SWITCHING TO ${sxSvcName(it.svc).toUpperCase()}...`, 3000);
+  else if (r.error) showMsg(sxError(r, it), 4000);
+}
+async function sxFavorite(it) {
+  const r = await remoteCommand('favorite', it);
+  showMsg(r.error ? 'COULD NOT ADD TO FAVORITES' : `ADDED ${String(it.name || '').toUpperCase()} TO FAVORITES`, 2000);
+  if (L.view?.node === 'sxfav') openSxList('sxfav', false);
+}
+const sxFavItem = it => it && sxOn() && { label: 'Add to Favorites', fn: () => sxFavorite(it) };
+// the list (or station) playing now, as Recent has it: what the player's own menu adds
+function sxPlaying() {
+  try { const it = JSON.parse(localStorage.getItem('sxRecent') || '[]')[0]; return it && it.svc === (YT.on ? YT.svc : 'spotify') ? it : null; } catch { return null; }
+}
+async function openSxList(id, push = true) {
+  const fav = id === 'sxfav';
+  L.node = id; renderTree();
+  const view = { node: id, kind: 'cards', title: fav ? 'Favorites' : 'Recent', sub: 'All your services', rows: [], loading: true, onCard: r => sxPlay(r.sx) };
+  setView(view, push);
+  const r = await remoteCommand(fav ? 'favorites' : 'recent');
+  view.rows = sxCards(r.items || []); view.loading = false;
+  if (!view.rows.length) view.empty = fav ? 'Nothing here yet: right-click a playlist, album or radio station and pick Add to Favorites.' : 'Nothing played yet.';
+  if (L.view === view) renderView();
+}
+// right-click on a Favorites or Recent card; on a liked list or playlist in the sidebar
+function setupSxMenus() {
+  $('#cards').addEventListener('contextmenu', e => {
+    const c = e.target.closest('.ytcard'), v = L.view;
+    if (!c || !/^sx(fav|recent)$/.test(v?.node || '')) return;
+    e.preventDefault(); e.stopPropagation();
+    const it = v.rows[+c.dataset.i]?.sx; if (!it) return;
+    const again = () => openSxList(v.node, false), i = +c.dataset.i;
+    const move = to => remoteCommand('moveFavorite', { key: it.key, to }).then(again);
+    openMenu(e, v.node === 'sxfav' ? [
+      { label: 'Play', key: 'Enter', fn: () => sxPlay(it) },
+      '-',
+      { label: 'Move to the start', disabled: i === 0, fn: () => move(0) },
+      { label: 'Move up', disabled: i === 0, fn: () => move(i - 1) },
+      { label: 'Move down', disabled: i === v.rows.length - 1, fn: () => move(i + 1) },
+      '-',
+      { label: 'Remove from Favorites', key: 'Del', fn: () => remoteCommand('unfavorite', { key: it.key }).then(again) },
+    ] : [
+      { label: 'Play', key: 'Enter', fn: () => sxPlay(it) },
+      { label: 'Add to Favorites', fn: () => sxFavorite(it) },
+    ]);
+  });
+  $('#tree').addEventListener('contextmenu', e => {
+    const n = e.target.closest('.node[data-id]'); if (!n || !sxOn()) return;
+    const id = n.dataset.id, svc = YT.on ? YT.svc : 'spotify';
+    let it = null;
+    if (id === 'liked' || id === 'ytliked') it = { svc, kind: 'liked', id: 'liked', name: YT.on ? W().liked : 'Liked Songs' };
+    else if (id.startsWith('ytpl:')) { const p = YT.playlists.find(x => 'ytpl:' + x.id === id); if (p) it = { svc, kind: 'playlist', id: String(p.id), name: p.name, img: p.img || '' }; }
+    if (!it) return;
+    e.preventDefault(); e.stopPropagation();
+    openMenu(e, [{ label: 'Add to Favorites', fn: () => sxFavorite(it) }]);
+  });
+}
+// Settings > Favorites: kept in a file (a new computer or phone), or from one
+function sxSettingsItems() {
+  const load = replace => {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json';
+    i.onchange = async () => {
+      const f = i.files?.[0]; if (!f) return;
+      const r = await remoteCommand('importFavorites', { text: await f.text(), replace });
+      showMsg(r.error ? 'THAT IS NOT A SORANIX FAVORITES FILE' : `FAVORITES: ${r.count} NOW`, 3000);
+      if (L.view?.node === 'sxfav') openSxList('sxfav', false);
+    };
+    i.click();
+  };
+  return [
+    { label: 'Open Favorites', fn: () => { showWin('lib', true); openNode('sxfav'); } },
+    '-',
+    { label: 'Save Favorites to a file...', fn: async () => {
+      const { text } = await remoteCommand('exportFavorites');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = 'Soranix favorites.json';
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    } },
+    { label: 'Add Favorites from a file...', fn: () => load(false) },
+    { label: 'Replace Favorites with a file...', fn: () => load(true) },
+  ];
 }
 function setupPlaylistMenus() {
   $('#tree').addEventListener('contextmenu', e => {

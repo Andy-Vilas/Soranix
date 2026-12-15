@@ -804,6 +804,7 @@ function ytTreeHead() {
 }
 function ytRenderTree() {
   const nodes = [
+    ...sxTreeNodes(),
     ['grp', 'Find music'],
     ...(YT.svc === 'sc' && YT.blocked ? [['scverify', 'Verify SoundCloud (bot check)']] : []),
     ['ytsearch', 'Search ' + W().name], ['ythome', 'Discover new music'],
@@ -1377,6 +1378,7 @@ function webContainerMenu(r) {
     { label: 'Play', fn: withSongs(t => playList(t, 0)) },
     { label: 'Add to queue', key: 'Q', fn: withSongs(t => addToQueue(t)) },
     { label: 'Add to Soranix playlist', key: 'E', fn: withSongs(t => { const n = plAdd(t, false); showMsg(`ADDED ${songs(n).toUpperCase()} TO PLAYLIST`); }) },
+    sxFavItem(sxItemOf(r)),
     r.type === 'artist' && { label: 'Artist info (Wikipedia)', fn: () => openWebArtist({ name: r.name, img: r.imgLarge || r.img, id: r.id }) },
     ...(YT.svc === 'nd' ? ndStarItems(r) : YT.svc === 'px' ? pxStarItems(r) : YT.svc === 'pd' ? pdStationItems(r) : scLikeItems(r)),
     window.desktop?.dl && r.type !== 'artist' && YT.svc !== 'pd' && YT.svc !== 'ti' && { label: 'Download...', fn: withSongs(t => downloadSongs(t, r.name)) },

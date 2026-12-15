@@ -1875,5 +1875,20 @@
     "*|__I18N_0__ songs": "__I18N_0__ músicas",
     "*|your Mac": "seu Mac",
     "*|your computer": "seu computador"
-  }
+  },
+  "Favorites": "Favoritos",
+  "Add to Favorites": "Adicionar aos Favoritos",
+  "Add station to Favorites": "Adicionar estação aos Favoritos",
+  "Add \"__I18N_0__\" to Favorites": "Adicionar \"__I18N_0__\" aos Favoritos",
+  "Add Favorites from a file...": "Adicionar Favoritos de um arquivo...",
+  "Replace Favorites with a file...": "Substituir Favoritos por um arquivo...",
+  "Save Favorites to a file...": "Salvar Favoritos em um arquivo...",
+  "Open Favorites": "Abrir Favoritos",
+  "Remove from Favorites": "Remover dos Favoritos",
+  "Move to the start": "Mover para o início",
+  "Recent": "Recentes",
+  "Across your services": "Em todos os seus serviços",
+  "All your services": "Todos os seus serviços",
+  "Nothing played yet.": "Nada reproduzido ainda.",
+  "Nothing here yet: right-click a playlist, album or radio station and pick Add to Favorites.": "Nada aqui ainda: clique com o botão direito em uma playlist, álbum ou estação de rádio e escolha Adicionar aos Favoritos."
 }

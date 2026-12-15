@@ -1875,5 +1875,20 @@
     "*|__I18N_0__ songs": "__I18N_0__ låtar",
     "*|your Mac": "din Mac",
     "*|your computer": "datorn"
-  }
+  },
+  "Favorites": "Favoriter",
+  "Add to Favorites": "Lägg till i Favoriter",
+  "Add station to Favorites": "Lägg till stationen i Favoriter",
+  "Add \"__I18N_0__\" to Favorites": "Lägg till \"__I18N_0__\" i Favoriter",
+  "Add Favorites from a file...": "Lägg till Favoriter från en fil...",
+  "Replace Favorites with a file...": "Ersätt Favoriter med en fil...",
+  "Save Favorites to a file...": "Spara Favoriter till en fil...",
+  "Open Favorites": "Öppna Favoriter",
+  "Remove from Favorites": "Ta bort från Favoriter",
+  "Move to the start": "Flytta först",
+  "Recent": "Senaste",
+  "Across your services": "I alla dina tjänster",
+  "All your services": "Alla dina tjänster",
+  "Nothing played yet.": "Inget spelat än.",
+  "Nothing here yet: right-click a playlist, album or radio station and pick Add to Favorites.": "Inget här än: högerklicka på en spellista, ett album eller en radiostation och välj Lägg till i Favoriter."
 }

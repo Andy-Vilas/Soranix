@@ -266,6 +266,7 @@ function lfRenderTree() {
     ? LF_STATE.folders.map((f, i) => ['lf:dir:' + i, f.split(/[\\/]/).filter(Boolean).pop() || f, 0])
     : [['lf:add-folder', 'No folders yet — click Open folder', 0]];
   const nodes = [
+    ...sxTreeNodes(),
     ['grp', 'My music' + (n ? ` (${n})` : '')],
     ['lf:all', 'All songs'],
     ['lf:albums', 'Albums'],
