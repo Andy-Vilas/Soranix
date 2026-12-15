@@ -875,5 +875,17 @@
   "Add to TuneIn favorites",
   "Search TuneIn",
   "LOGO: THE SKIN'S OWN",
-  "LOGO: SORANIX"
+  "LOGO: SORANIX",
+  "Only this artist: artist:\"Nas\"",
+  "Only this album: album:\"Illmatic\"",
+  "Only this song title: track:\"One Love\"",
+  "A year: year:1994",
+  "Some years: year:1990-1999",
+  "A genre: genre:\"hip hop\"",
+  "Albums from the last two weeks: tag:new",
+  "Albums few people know: tag:hipster",
+  "One exact recording: isrc:USSM19400325",
+  "Some of these commands don't work here, so only their words were searched.",
+  "Nothing in the first results. Press More to look further.",
+  "Next to the search box: search commands, like only one artist or year"
 ]

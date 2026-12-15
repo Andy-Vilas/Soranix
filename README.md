@@ -201,6 +201,7 @@ Spotify Premium mode needs **Spotify Premium** (Spotify's rule for playback in t
 **Your music**
 - **Library**: Liked Songs, Recently Played, Top Songs and Top Artists, Saved Albums, followed artists, podcasts, and all your playlists. **Double-click** a playlist in the sidebar to play it.
 - **Playlists by other people** (ones you follow, Spotify's own, from search) show their first 100 songs; **Play** plays all of it.
+- **Search commands**: type `artist:"Nas"`, `album:"Illmatic"`, `track:"One Love"`, `year:1994` or `year:1990-1999` in the search box, alone or together. The **?** next to it lists them. They work in Spotify, YouTube Music, Navidrome, Plex and the Local player, inside Liked Songs and playlists, and in SoundCloud (artist and track). A year needs results that say one: in YouTube Music, Navidrome and Plex that's the Albums tab. Spotify Premium also has `genre:"hip hop"`, `tag:new`, `tag:hipster` and `isrc:`; those, and years of songs, ask Spotify's Web API.
 - **Search**: Spotify-wide search. With Liked Songs or a playlist open, the search box searches inside that list instead.
 - **Playlist editor** and **Spotify playlists you made**: drag songs up or down to reorder them (saved to Spotify), add and remove songs, create, rename and delete playlists. Your own **SoundCloud playlists** can be reordered the same way.
 - **Up Next** and **Queue** windows show what plays next and the songs you queued. Both can be resized.
@@ -442,6 +443,7 @@ lipo -create voice-arm64 voice-x86_64 -output helpers/voice-mac && rm voice-arm6
 | `windows-audio.js` | Windows: left/right balance, lower music while someone talks (through [koffi](https://koffi.dev)) |
 | `skin.js` | Classic Winamp skins (.wsz): reads them and dresses every window |
 | `link-watch.js` | Notices copied music links |
+| `search-commands.js` | Search commands (`artist:"Name"`, `year:1994`...) in every service |
 | `installer/` | WiX installer definition and build script |
 | `electron-builder.yml`, `scripts/vmp-sign.js` | Mac and Linux packaging, and castLabs signing for Mac ([docs/SIGNING.md](docs/SIGNING.md)) |
 | `.github/workflows/` | The GitHub Actions builds: the Windows MSI, and Mac and Linux |

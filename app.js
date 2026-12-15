@@ -1013,6 +1013,7 @@ function setupLib() {
   $('#cid').onkeydown = e => { if (e.key === 'Enter') login(); };
   // Liked Songs / a playlist open: search inside it; anywhere else: search all of Spotify
   $('#b-search').onclick = () => doSearch();
+  $('#b-searchcmd').onclick = searchCmdMenu;
   $('#q').onkeydown = e => {
     if (e.key === 'Enter') { const lk = parseMusicLink($('#q').value); if (lk && /^\s*(https?:\/\/|spotify:)/i.test($('#q').value)) { $('#q').value = ''; playLink(lk); } else doSearch(); }
     else if (e.key === 'Escape' && listSearchable(L.view)) { $('#q').value = ''; filterView(''); }
@@ -1366,6 +1367,8 @@ async function loadPaged(v, url, map, pick = j => j) {
   try {
     const j = pick(await api(url, { cache: v.cache }));
     view.rows = (j.items || []).map((it, i) => map(it, (j.offset || 0) + i)).filter(Boolean); view.next = j.next;
+    if (j.unused?.length) view.sub = SEARCHCMD.NOTE;
+    if (v.search && !view.rows.length && view.next) view.empty = 'Nothing in the first results. Press More to look further.';
   } catch (e) { view.rows = []; view.empty = 'Error: ' + e.message; }
   view.loading = false;
   if (L.view === view) renderView();
@@ -1602,11 +1605,12 @@ function runSearch(q, push = true) {
   L.q = q; L.node = 'search'; renderTree();
   const types = { track: 'Songs', artist: 'Artists', album: 'Albums', playlist: 'Playlists', show: 'Podcasts' };
   if (!types[L.tab]) L.tab = 'track';
+  if (push && SEARCHCMD.parse(q).cmds.some(c => c.name === 'tag')) L.tab = 'album';   // (tag:new and tag:hipster are for albums)
   const map = { track: t => mapTrack(t), artist: mapArtist, album: mapAlbum, playlist: mapPlaylist, show: mapShow }[L.tab];
   if (!push && L.view) L.view = null;
   return loadPaged({
     kind: L.tab, title: `Search: ${q}`, sub: types[L.tab], tabs: Object.entries(types), cache: DAY, search: true,
-  }, `/search?q=${encodeURIComponent(q)}&type=${L.tab}&limit=25${L.tab === 'show' ? '&market=from_token' : ''}`, map, j => j[L.tab + 's'] || { items: [] });
+  }, `/search?q=${encodeURIComponent(SEARCHCMD.forSpotify(q))}&type=${L.tab}&limit=25${L.tab === 'show' ? '&market=from_token' : ''}`, map, j => j[L.tab + 's'] || { items: [] });
 }
 /* Discover new music: shown as a grid of covers. The last mix is kept, so opening it again (and
    at start, where it opens first) costs no requests; New mix makes a fresh one (4 searches). */
@@ -4345,6 +4349,7 @@ const ABOUT_KEYS = [
   'Windows and search',
   ['Ctrl+K or Ctrl+L', 'Search the music service'],
   ['Ctrl+F', 'Search inside the open playlist or list'],
+  ['?', 'Next to the search box: search commands, like only one artist or year'],
   ['Alt+Left / Alt+Right', 'Library: back / forward'],
   ['Ctrl+N', 'New playlist'],
   ['Ctrl+P', 'Settings'],
@@ -6615,6 +6620,31 @@ function listSearchable(v) {
   return !!v && v.kind === 'track' && !v.tabs && (v.node === 'liked' || !!v.node?.startsWith('pl:')) && (v.rows.length > 0 || !!v.all);
 }
 const norm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/* The ? next to the search box: the search commands (search-commands.js) the service you're in
+   understands. Clicking one puts it in the box, ready for the name. */
+function searchCmdMenu(e) {
+  const loc = typeof locOn === 'function' && locOn(), svc = loc ? 'lf' : YT.on ? YT.svc : 'spotify';
+  if (/^(rb|ti|pd)$/.test(svc)) return openMenu(e, [{ label: 'This service is searched by words only', disabled: true, web: true }]);
+  const put = (text, back = 0) => {
+    const q = $('#q'), v = q.value.trim();
+    q.value = (v ? v + ' ' : '') + text; q.focus(); q.setSelectionRange(q.value.length - back, q.value.length - back);
+  };
+  const item = (label, text, back) => ({ label, web: true, fn: () => put(text, back) });
+  openMenu(e, [
+    { label: 'Type these in the search box, or click one', disabled: true, web: true }, '-',
+    item('Only this artist: artist:"Nas"', 'artist:""', 1),
+    svc !== 'sc' && item('Only this album: album:"Illmatic"', 'album:""', 1),
+    item('Only this song title: track:"One Love"', 'track:""', 1),
+    svc !== 'sc' && item('A year: year:1994', 'year:'),
+    svc !== 'sc' && item('Some years: year:1990-1999', 'year:1990-1999'),
+    ...(svc === 'spotify' && !(typeof spfOn === 'function' && spfOn()) ? ['-',
+      item('A genre: genre:"hip hop"', 'genre:""', 1),
+      item('Albums from the last two weeks: tag:new', 'tag:new'),
+      item('Albums few people know: tag:hipster', 'tag:hipster'),
+      item('One exact recording: isrc:USSM19400325', 'isrc:')] : []),
+    '-', { label: 'They work together: artist:"Nas" year:1994', disabled: true, web: true },
+  ].filter(Boolean));
+}
 function doSearch() {
   const q = $('#q').value;
   if (typeof locOn === 'function' && locOn()) return lfSearch(q);
@@ -6648,14 +6678,16 @@ async function filterView(q) {
   }
   if (L.view !== v) return;
   v.filter = q;
-  const words = norm(q).split(/\s+/).filter(Boolean);
-  v.rows = !words.length ? v.all.slice() : v.all.filter(r => {
+  const cmd = SEARCHCMD.parse(q), kept = SEARCHCMD.keep(v.all, cmd);   // (artist:"Name"... works in a list too)
+  const words = norm(cmd.rest).split(/\s+/).filter(Boolean);
+  v.rows = kept.rows.filter(r => {
     const hay = norm(`${r.name} ${r.artist} ${r.album}`);
     return words.every(w => hay.includes(w));
   });
   L.sel.clear();
   renderView();
-  if (words.length && !v.rows.length) {
+  if (kept.unused.length) libStatus(SEARCHCMD.NOTE);
+  if (q && !v.rows.length) {
     $('#grid tbody').innerHTML = `<tr class="msg"><td colspan="5">No songs in ${esc(v.title)} match "${esc(q)}". Press Esc to see them all, or open Search Spotify to look everywhere.</td></tr>`;
   }
 }
@@ -7000,17 +7032,18 @@ async function spwRoute(path) {
   if (kind === 'search') {
     const types = (q.get('type') || '').split(',');
     if (!types.every(t => ['track', 'artist', 'album', 'playlist'].includes(t))) return null;   // (podcasts: the Web API)
-    // field filters (artist:"Name") aren't understood there: the words are searched, and the
-    // results kept to that artist
-    const raw = q.get('q') || '', who = /artist:"([^"]+)"/i.exec(raw)?.[1]?.toLowerCase();
-    const term = raw.replace(/\b\w+:"([^"]*)"/g, '$1').replace(/\b\w+:(\S+)/g, '$1').trim();
+    // search commands (artist:"Name"...) aren't understood there: the words are searched, and the
+    // results kept to what was asked. The ones only the Web API can answer go there, when you typed
+    // them (25 at a time) and it isn't resting
+    const cmd = SEARCHCMD.parse(q.get('q')), term = cmd.words, free = typeof spfOn === 'function' && spfOn();
+    if (lim === 25 && !free && SEARCHCMD.onlyWebApi(cmd, types.every(t => t === 'album')) && !((REQ.keyPause[reqKey(path)] || 0) > Date.now())) return null;
     const s = (await spq('searchDesktop', { searchTerm: term, offset: off, limit: lim, numberOfTopResults: 5, includeAudiobooks: false, includePreReleases: false, includeLocalConcertsField: false, includeArtistHasConcertsField: false }))?.searchV2;
     if (!s) throw new Error('search failed');
-    const byWho = list => !who ? list : list.filter(x => (x.artists || []).some(a => a.name.toLowerCase() === who) || (x.type === 'artist' && x.name.toLowerCase() === who));
+    const page = (list, total) => { const k = SEARCHCMD.keep(list.filter(Boolean), cmd); return { ...pfPage(u, k.rows, total ?? 0, off, lim), ...(k.unused.length ? { unused: k.unused } : {}) }; };
     const out = {};
-    if (types.includes('track')) out.tracks = pfPage(u, byWho((s.tracksV2?.items || []).map(x => pfTrack(x.item?.data)).filter(Boolean)), s.tracksV2?.totalCount ?? 0, off, lim);
-    if (types.includes('artist')) out.artists = pfPage(u, byWho((s.artists?.items || []).map(x => pfArtist(x.data)).filter(Boolean)), s.artists?.totalCount ?? 0, off, lim);
-    if (types.includes('album')) out.albums = pfPage(u, byWho((s.albumsV2?.items || []).map(x => pfAlbum(x.data)).filter(Boolean)), s.albumsV2?.totalCount ?? 0, off, lim);
+    if (types.includes('track')) out.tracks = page((s.tracksV2?.items || []).map(x => pfTrack(x.item?.data)), s.tracksV2?.totalCount);
+    if (types.includes('artist')) out.artists = page((s.artists?.items || []).map(x => pfArtist(x.data)), s.artists?.totalCount);
+    if (types.includes('album')) out.albums = page((s.albumsV2?.items || []).map(x => pfAlbum(x.data)), s.albumsV2?.totalCount);
     if (types.includes('playlist')) out.playlists = pfPage(u, (s.playlists?.items || []).map(x => pfPlaylist(x.data)).filter(Boolean), s.playlists?.totalCount ?? 0, off, lim);
     return out;
   }

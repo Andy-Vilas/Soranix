@@ -934,32 +934,41 @@ async function ytSearch(q, filter = YT.searchTab || 'all', push = true) {
   if (YT.svc === 'pd') filter = 'playlists';   // (Pandora: stations to start, from an artist, song or genre)
   L.q = q; YT.searchTab = filter;
   const kind = { albums: 'album', artists: 'artist', playlists: 'playlist' }[filter] || 'track';
+  // search commands (artist:"Name"...): their words are searched, and the results kept to what was
+  // asked. Stations are searched by the words alone
+  const cmd = SEARCHCMD.parse(q), ask = cmd.any ? cmd.words : q, checks = cmd.any && kind !== 'playlist' && !/^(rb|ti|pd)$/.test(YT.svc);
   const view = { node: 'ytsearch', title: 'Search: ' + q, sub: W().name, kind, rows: [], loading: true, tabs: YT.svc === 'sc' ? SC_TABS : YT.svc === 'nd' ? ND_TABS : YT.svc === 'px' ? PX_TABS : YT.svc === 'rb' ? RB_TABS : YT.svc === 'ti' ? TI_TABS : YT.svc === 'pd' ? [['playlists', 'Start a station']] : YT_TABS, tabKey: filter, onTab: k => ytSearch(q, k, false) };
   setView(view, push);
   try {
     const f = filter === 'all' ? '' : filter;
-    const page = (tab, f) => ytCached(`q3:${tab}:${q.toLowerCase()}`, YT_KEEP.search, () => ytCall('findPage', q, f));
+    const page = (tab, f) => ytCached(`q3:${tab}:${ask.toLowerCase()}`, YT_KEEP.search, () => ytCall('findPage', ask, f));
     // YouTube Music's mixed "All" results have only about 15 songs and no next page: the Songs
     // results (the same saved answer as the Songs tab's) are asked for along with them and follow them
     const both = filter === 'all' && YT.svc === 'ytm';
     const [first, songs1] = await Promise.all([page(filter, f), both ? page('songs', 'songs').catch(() => null) : null]);
-    view.rows = first.items.map(ytItem).filter(r => r && r.type === kind);
-    const addNew = items => { const seen = new Set(view.rows.map(x => x.uri || x.id)); view.rows.push(...items.map(ytItem).filter(x => x && x.type === kind && !seen.has(x.uri || x.id) && seen.add(x.uri || x.id))); };
+    const found = first.items.map(ytItem).filter(r => r && r.type === kind);
+    const fit = () => {
+      const k = checks ? SEARCHCMD.keep(found, cmd) : { rows: found, unused: cmd.cmds };
+      view.rows = k.rows.slice(); view.sub = k.unused.length ? SEARCHCMD.NOTE : W().name;
+    };
+    const addNew = items => { const seen = new Set(found.map(x => x.uri || x.id)); found.push(...items.map(ytItem).filter(x => x && x.type === kind && !seen.has(x.uri || x.id) && seen.add(x.uri || x.id))); fit(); };
+    fit();
     if (songs1) addNew(songs1.items);
     if (!view.rows.length) view.empty = 'Nothing found.';
     // More: the next page of results (up to 500 in all); in All, the next page of the Songs results
     let next = first.next, busy = false, fMore = f;
     if (both && !next) { fMore = 'songs'; next = songs1 ? songs1.next : 'songs'; }   // ('songs': they didn't load, More tries again)
-    view.canMore = () => !!next && !busy && view.rows.length < 500;
+    if (!view.rows.length && found.length && next) view.empty = 'Nothing in the first results. Press More to look further.';
+    view.canMore = () => !!next && !busy && found.length < 500;
     view.onMore = async () => {
       if (!view.canMore()) return;
       busy = true; renderView(); libStatus('Loading more...');
       try {
-        const r = next === 'songs' ? await ytCall('findPage', q, 'songs') : await ytCall('findPage', q, fMore, next);
+        const r = next === 'songs' ? await ytCall('findPage', ask, 'songs') : await ytCall('findPage', ask, fMore, next);
         next = r.next;
-        const before = view.rows.length;
+        const before = found.length;
         addNew(r.items);
-        if (view.rows.length === before) { next = null; libStatus('Nothing more found.'); }
+        if (found.length === before) { next = null; libStatus('Nothing more found.'); }
         else libStatus(view.rows.length + ' results.');
       } catch (e) { libStatus('Could not load more: ' + e.message); }
       busy = false;
