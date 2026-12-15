@@ -110,6 +110,23 @@ Download the `.msi` and run it.
 
 Put an empty file called `portable.txt` next to `Soranix.exe` (on a Mac next to `Soranix.app`, on Linux next to the AppImage). Soranix then keeps its logins, settings, downloads and temporary files in a `data` folder there, for a USB drive for example. It starts with fresh settings, and opening with Windows and Spotify links are left out. You still see when there's an update, but you replace the files yourself (keep `data` and `portable.txt`). Windows and macOS lock saved logins to one computer and account, so you sign in again on another one. From source: `node build.js --portable` (add `--skip-vmp` without a castLabs account; Spotify Premium doesn't play then).
 
+### Local API
+
+Scripts, home automation and AI agents on the same computer can see what plays and press the player's buttons. It's off until you turn it on in **Settings > Local API**, where you also copy its token.
+
+| Request | What it does |
+|---|---|
+| `GET /api/v1/status` | What plays, its position, the volume, shuffle and repeat |
+| `POST /api/v1/play`, `pause`, `toggle`, `stop`, `next`, `prev` | The player's buttons |
+| `POST /api/v1/volume` with `{"volume": 40}` | The volume, 0 to 100 |
+
+```
+curl -H "Authorization: Bearer <token>" http://127.0.0.1:8889/api/v1/status
+curl -X POST -H "Authorization: Bearer <token>" http://127.0.0.1:8889/api/v1/toggle
+```
+
+Only this computer can connect, and web pages can't use it. Anyone with the token can control the player: make a new one if it leaks.
+
 ### What differs on Mac and Linux
 
 Both have the Windows version's features. A few things work a little differently:
@@ -432,6 +449,7 @@ lipo -create voice-arm64 voice-x86_64 -output helpers/voice-mac && rm voice-arm6
 | `pandora.js`, `pandora-main.js` | Pandora: stations in the player, and Pandora's JSON API (login, Blowfish, playlists) in the main process |
 | `tunein.js`, `tunein-main.js` | TuneIn: stations and podcasts in the player, and TuneIn's directory in the main process |
 | `radio.js`, `radio-main.js` | Radio: stations in the player, and the Radio Browser client in the main process |
+| `api.js`, `api-main.js` | Local API: the player's answers, and the server on `127.0.0.1:8889` |
 | `i18n.js`, `locales/` | The languages ([how to add one](#languages-and-translations)) |
 | `eq-frame.js` | The equalizer and the sound output, inside the player that makes the sound |
 | `versions.js` | The version history in the About window |
