@@ -1320,7 +1320,8 @@ function renderView() {
         const wide = r.type === 'track' && r.mvt && r.mvt !== 'MUSIC_VIDEO_TYPE_ATV';   // videos: 16:9
         const sub = r.type === 'track' ? r.artist : r.artist || r.owner || r.genres || '';
         return `<div class="ytcard${wide ? ' wide' : ''}" data-i="${i}"${r.type === 'track' ? ' draggable="true"' : ''} title="${esc(r.name)}${sub ? ' - ' + esc(sub) : ''}">` +
-          `<div class="art">${r.imgLarge || r.img ? `<img src="${esc(r.imgLarge || r.img)}" alt="" loading="lazy">` : ''}</div>` +
+          (r.collage ? `<div class="art collage">${r.collage.map(u => `<img src="${esc(u)}" alt="" loading="lazy">`).join('')}</div>`
+            : `<div class="art">${r.imgLarge || r.img ? `<img src="${esc(r.imgLarge || r.img)}" alt="" loading="lazy">` : ''}</div>`) +
           `<div class="t">${esc(r.name)}</div><div class="s">${esc(sub)}</div></div>`;
       }).join('');
     cards.onclick = e => {
@@ -3657,16 +3658,16 @@ const SX_KIND = { liked: 'liked list', playlist: 'playlist', album: 'album', sta
 const sxOn = () => typeof remoteCommand === 'function';
 const sxSvcName = k => window.SxServices?.serviceInfo(k)?.name || k;
 const sxTreeNodes = () => (sxOn() ? [['grp', 'Across your services'], ['sxfav', 'Favorites'], ['sxrecent', 'Recent']] : []);
-// no cover of its own (a liked list): a tile in the service's colour, its name and what it is
-const SX_MARK = { liked: '♥', station: '((•))', playlist: '≡', album: '◉', podcast: '🎙', artist: '♪', view: '≡' };
-const sxColor = svc => (svc === 'spotify' ? '#1DB954' : (typeof WEB === 'object' && WEB[svc]?.logoColor) || '#3f3');
-const sxTile = it => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#111"/>` +
-  `<rect x="5" y="5" width="90" height="90" rx="8" fill="none" stroke="${sxColor(it.svc)}" stroke-width="3"/>` +
-  `<text x="50" y="44" font-family="sans-serif" font-size="12" fill="${sxColor(it.svc)}" text-anchor="middle">${sxSvcName(it.svc).replace(/[<&]/g, '')}</text>` +
-  `<text x="50" y="72" font-family="sans-serif" font-size="22" fill="${sxColor(it.svc)}" text-anchor="middle">${SX_MARK[it.kind] || '♪'}</text></svg>`);
-// what's kept, as library cards
-const sxCards = items => items.map(it => ({ type: 'sx', id: it.key, uri: 'sx:' + it.key, name: it.name || sxSvcName(it.svc),
-  artist: sxSvcName(it.svc) + ' · ' + (SX_KIND[it.kind] || it.kind), img: it.img || sxTile(it), imgLarge: it.img || sxTile(it), sx: it }));
+// no cover of its own (a liked list) and no songs' covers yet: Soranix's badge in the service's
+// colour (as the player's logo; drawn once and kept: redLogoUrl), Spotify's in its own green
+const sxLogo = svc => new Promise(res => (svc !== 'spotify' && typeof WEB === 'object' && WEB[svc] && typeof redLogoUrl === 'function' ? redLogoUrl(res, svc) : res('icons/badge.png')));
+// what's kept, as library cards: its own cover, else its songs' covers (four: a 2x2 collage; fewer:
+// the first), else the service's logo (logos: service -> picture)
+const sxCards = (items, logos = {}) => items.map(it => {
+  const covers = it.covers || [], img = it.img || (covers.length && covers.length < 4 ? covers[0] : '') || (covers.length ? '' : logos[it.svc] || '');
+  return { type: 'sx', id: it.key, uri: 'sx:' + it.key, name: it.name || sxSvcName(it.svc), artist: sxSvcName(it.svc) + ' · ' + (SX_KIND[it.kind] || it.kind),
+    img, imgLarge: img, ...(!img && covers.length >= 4 ? { collage: covers.slice(0, 4) } : {}), sx: it };
+});
 // a library row (or one of Spotify's playlists) as something to keep; null when it can't be
 function sxItemOf(r) {
   if (!r) return null;
@@ -3700,8 +3701,10 @@ async function openSxList(id, push = true) {
   L.node = id; renderTree();
   const view = { node: id, kind: 'cards', title: fav ? 'Favorites' : 'Recent', sub: 'All your services', rows: [], loading: true, onCard: r => sxPlay(r.sx) };
   setView(view, push);
-  const r = await remoteCommand(fav ? 'favorites' : 'recent');
-  view.rows = sxCards(r.items || []); view.loading = false;
+  const r = await remoteCommand(fav ? 'favorites' : 'recent'), items = r.items || [];
+  const logos = {};
+  for (const svc of new Set(items.filter(it => !it.img && !(it.covers || []).length).map(it => it.svc))) logos[svc] = await sxLogo(svc);
+  view.rows = sxCards(items, logos); view.loading = false;
   if (!view.rows.length) view.empty = fav ? 'Nothing here yet: right-click a playlist, album or radio station and pick Add to Favorites.' : 'Nothing played yet.';
   if (L.view === view) renderView();
 }

@@ -82,6 +82,18 @@ test('Recent: newest first, the same thing moves up, where a list was kept', asy
   assert.equal(items[0].at, 1002000);
 });
 
+test('Recent: a list keeps its first songs\' covers (up to 4, each once), and so does the same favorite', async () => {
+  const p = player({ current: 'ytm' });
+  p.deps.ls.set('sxFavFilled', true);
+  await p.cmd('favorite', { svc: 'ytm', kind: 'liked', id: 'liked', name: 'Liked music' });
+  const rows = ['a', 'a', 'b', null, 'c', 'd', 'e'].map(c => (c ? { imgLarge: c + '.jpg' } : {}));
+  p.remote.noteFromView({ node: 'ytliked', title: 'Liked music' }, rows, 0);
+  same(p.deps.ls.get('sxRecent')[0].covers, ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg']);
+  same((await p.cmd('favorites')).items[0].covers, ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg']);
+  p.remote.recentAdd(station('rb', 's1', 'Jazz'));
+  assert.equal(p.deps.ls.get('sxRecent')[0].covers, undefined, 'a station: its own logo');
+});
+
 test('Recent: 30 kept, 12 shown', async () => {
   const p = player();
   for (let i = 0; i < 40; i++) { p.clock += 1; p.remote.recentAdd(station('rb', 's' + i, 'S' + i)); }

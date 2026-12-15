@@ -18,27 +18,44 @@ function take(re, name, deps = {}) {
 const window = { SxServices: { SERVICES, serviceInfo } };
 const SX_KIND = take(/^const SX_KIND = .*;$/m, 'SX_KIND');
 const sxSvcName = take(/^const sxSvcName = .*;$/m, 'sxSvcName', { window });
-const SX_MARK = take(/^const SX_MARK = .*;$/m, 'SX_MARK');
-const WEB = { ti: { logoColor: '#14D8CC' } };
-const sxColor = take(/^const sxColor = .*;$/m, 'sxColor', { WEB });
-const sxTile = take(/^const sxTile = [\s\S]*?<\/svg>`\);$/m, 'sxTile', { sxColor, sxSvcName, SX_MARK });
-const sxCards = take(/^const sxCards = [\s\S]*?\}\)\);$/m, 'sxCards', { sxSvcName, SX_KIND, sxTile });
+const sxCards = take(/^const sxCards = [\s\S]*?\n\}\);$/m, 'sxCards', { sxSvcName, SX_KIND });
 const svcOfRow = t => (/^rb:/.test(t.uri) ? 'rb' : /^ti:/.test(t.uri) ? 'ti' : 'sp');
 const ROW_SVC = { rb: 'rb', ti: 'ti', sp: 'spotify' };
 const itemOf = YT => take(/^function sxItemOf\(r\) \{[\s\S]*?\n\}/m, 'sxItemOf', { YT, svcOfRow, ROW_SVC });
 const sxError = take(/^const sxError = [\s\S]*?\.toUpperCase\(\);$/m, 'sxError', { sxSvcName });
 
 test('kept things as covers: the name, then the service and what it is', () => {
-  same(sxCards([{ key: 'ti:station:s9', svc: 'ti', kind: 'station', id: 's9', name: 'NRJ', img: 'n.png' }, { key: 'pd:liked:liked', svc: 'pd', kind: 'liked', id: 'liked', name: '' }]),
-    [{ type: 'sx', id: 'ti:station:s9', uri: 'sx:ti:station:s9', name: 'NRJ', artist: 'TuneIn · station', img: 'n.png', imgLarge: 'n.png', sx: { key: 'ti:station:s9', svc: 'ti', kind: 'station', id: 's9', name: 'NRJ', img: 'n.png' } },
-      { type: 'sx', id: 'pd:liked:liked', uri: 'sx:pd:liked:liked', name: 'Pandora', artist: 'Pandora · liked list', img: sxTile({ svc: 'pd', kind: 'liked' }), imgLarge: sxTile({ svc: 'pd', kind: 'liked' }), sx: { key: 'pd:liked:liked', svc: 'pd', kind: 'liked', id: 'liked', name: '' } }]);
+  same(sxCards([{ key: 'ti:station:s9', svc: 'ti', kind: 'station', id: 's9', name: 'NRJ', img: 'n.png' }]),
+    [{ type: 'sx', id: 'ti:station:s9', uri: 'sx:ti:station:s9', name: 'NRJ', artist: 'TuneIn · station', img: 'n.png', imgLarge: 'n.png', sx: { key: 'ti:station:s9', svc: 'ti', kind: 'station', id: 's9', name: 'NRJ', img: 'n.png' } }]);
+  assert.equal(sxCards([{ key: 'pd:liked:liked', svc: 'pd', kind: 'liked', id: 'liked', name: '' }])[0].name, 'Pandora', 'no name: the service');
 });
 
-test('no cover of its own: a tile in the service\'s colour, with its name and a mark for what it is', () => {
-  const svg = decodeURIComponent(sxTile({ svc: 'ti', kind: 'station' }).replace('data:image/svg+xml,', ''));
-  assert.match(svg, /#14D8CC/); assert.match(svg, />TuneIn</); assert.match(svg, /\(\(•\)\)/);
-  assert.match(decodeURIComponent(sxTile({ svc: 'spotify', kind: 'liked' })), /#1DB954[\s\S]*♥/);
-  assert.match(decodeURIComponent(sxTile({ svc: 'zz', kind: 'odd' })), /#3f3[\s\S]*♪/, 'unknown: the player\'s green, a note');
+test('a list without a cover of its own: its songs\' covers, else the service\'s logo', () => {
+  const four = ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg'];
+  const [own, collage, one, none] = sxCards([
+    { key: 'k1', svc: 'ytm', kind: 'playlist', id: '1', name: 'Gym', img: 'gym.jpg', covers: four },
+    { key: 'k2', svc: 'ytm', kind: 'liked', id: 'liked', name: 'Liked music', covers: four },
+    { key: 'k3', svc: 'nd', kind: 'liked', id: 'liked', name: 'Starred songs', covers: ['x.jpg', 'y.jpg'] },
+    { key: 'k4', svc: 'px', kind: 'liked', id: 'liked', name: 'Top rated songs' },
+  ], { px: 'logo-px.png' });
+  assert.equal(own.img, 'gym.jpg', 'its own cover first'); assert.equal(own.collage, undefined);
+  same(collage.collage, four, 'four songs\' covers: a 2x2 collage'); assert.equal(collage.img, '');
+  assert.equal(one.img, 'x.jpg', 'fewer than four: the first'); assert.equal(one.collage, undefined);
+  assert.equal(none.img, 'logo-px.png', 'none known yet: the service\'s logo');
+});
+
+test('the service\'s logo: Soranix\'s badge in its colour (drawn once), Spotify\'s as it is', async () => {
+  const drawn = [];
+  const sxLogo = take(/^const sxLogo = .*;$/m, 'sxLogo', { WEB: { pd: {} }, redLogoUrl: (use, svc) => { drawn.push(svc); use('drawn-' + svc); } });
+  assert.equal(await sxLogo('pd'), 'drawn-pd');
+  assert.equal(await sxLogo('spotify'), 'icons/badge.png');
+  assert.equal(await sxLogo('zz'), 'icons/badge.png', 'unknown: the badge');
+  same(drawn, ['pd']);
+});
+
+test('the cards show a collage when a row has one', () => {
+  assert.match(APP, /r\.collage \? `<div class="art collage">/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8'), /\.ytcard \.art\.collage\{display:grid;grid-template-columns:1fr 1fr/);
 });
 
 test('what can be kept: playlists and albums of the playing service, radio stations', () => {

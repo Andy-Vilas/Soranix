@@ -795,6 +795,9 @@ html.no-rowart .grid th.num,html.no-rowart .grid td.num{width:36px}   /* Setting
 .ytcard .art{aspect-ratio:1;background:#111;border:1px solid #000;overflow:hidden}
 .ytcard.wide .art{aspect-ratio:16/9}
 .ytcard .art img{width:100%;height:100%;object-fit:cover;display:block}
+/* Favorites / Recent: a list without a cover of its own shows its first four songs' covers, 2x2 */
+.ytcard .art.collage{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+.ytcard .art.collage img{width:100%;height:100%;object-fit:cover;display:block}
 .ytcard:hover .art{outline:1px solid var(--g);outline-offset:1px}
 .ytcard .t{margin-top:5px;color:var(--g);font:12px/1.3 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ytcard .s{color:#8a8ea8;font:11px/1.3 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
