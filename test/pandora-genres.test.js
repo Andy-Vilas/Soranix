@@ -32,3 +32,14 @@ test('nothing guessed: a genre with no category, "music" and "new" alone match n
   assert.deepEqual(topGenres(null, null), []);
   assert.equal(topGenres([st(['Classical'])], CATEGORIES).map(c => c.categoryName).join(), 'Classical', 'Classical, not Classics');
 });
+
+// (Pandora's song servers don't let the page read the sound: with the equalizer on, a song played
+//  silent; the desktop now allows it before a song plays, as for Radio's stations)
+test('a Pandora song lets the page read its sound first (the equalizer hears it)', () => {
+  const fs = require('fs'), path = require('path');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'pandora-main.js'), 'utf8');
+  const stream = /async stream\(id\) \{[\s\S]*?\n {4}\},/.exec(src)[0];
+  assert.match(stream, /onStream\(\);\s*return \{ url: t\.url/, 'just before the song\'s address is given');
+  assert.match(src, /function register\(ipcMain, app, \{ onStream = \(\) => \{\} \} = \{\}\)/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8'), /require\('\.\/pandora-main'\)\.register\(ipcMain, app, \{ onStream: allowRadioSound \}\)/);
+});

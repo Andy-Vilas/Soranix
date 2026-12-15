@@ -48,7 +48,9 @@ const ERRORS = {
   13: 'Pandora found nothing for that.',
 };
 
-function register(ipcMain, app) {
+// (onStream: called before a song plays; main.js lets the page read its sound then, as for Radio's
+//  stations: Pandora's song servers don't allow it, and with the equalizer on the song played silent)
+function register(ipcMain, app, { onStream = () => {} } = {}) {
   const FILE = path.join(app.getPath('userData'), 'pandora.json');
   let cred = null;      // { user, pass }
   let ses = null;       // { partnerId, partnerToken, userId, userToken, offset }
@@ -223,6 +225,7 @@ function register(ipcMain, app) {
       const t = forTrack(id);
       if (!t) return { expired: true };
       if (Date.now() - t.at > 3 * 3600e3) { TRACKS.delete(String(id)); return { expired: true, station: t.station }; }
+      onStream();
       return { url: t.url, hls: false, track: t.track };
     },
   };
