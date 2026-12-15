@@ -871,6 +871,7 @@ async function ytOpenNode(id) {
   if (id === 'pxsignin') return pxPinConnect();
   if (id === 'pxlogin') return pxConnect();
   if (id.startsWith('pxstar')) return pxOpenStarred(id);
+  if (id.startsWith('pxsec:')) return pxPickSection(id.slice(6));
   if (id.startsWith('tib:')) return tiBrowse(id.slice(4), TI_BROWSE.find(([k]) => k === id)?.[1] || 'TuneIn');
   if (id === 'scsignin') {
     libStatus('Sign in on SoundCloud\'s page in the window that opened. It closes by itself once you\'re in.');
