@@ -125,7 +125,25 @@ curl -H "Authorization: Bearer <token>" http://127.0.0.1:8889/api/v1/status
 curl -X POST -H "Authorization: Bearer <token>" http://127.0.0.1:8889/api/v1/toggle
 ```
 
+In Windows PowerShell 5.1, `curl` is another command: type `curl.exe`.
+
 Only this computer can connect, and web pages can't use it. Anyone with the token can control the player: make a new one if it leaks.
+
+#### For AI agents (MCP)
+
+The same API speaks [MCP](https://modelcontextprotocol.io) at `http://127.0.0.1:8889/mcp`, so an agent can answer "what's playing?" or "next song, a bit quieter". It has three tools: `get_status`, `control` (play, pause, toggle, stop, next, prev) and `set_volume`.
+
+**Settings > Local API > MCP** copies what to paste in your agent, token included:
+
+| Agent | What you get |
+|---|---|
+| Claude Code | `claude mcp add --transport http soranix http://127.0.0.1:8889/mcp --header "Authorization: Bearer <token>"` |
+| GitHub Copilot CLI | `copilot mcp add --transport http --header "Authorization: Bearer <token>" soranix http://127.0.0.1:8889/mcp` |
+| Gemini CLI | `gemini mcp add --scope user --transport http --header "Authorization: Bearer <token>" soranix http://127.0.0.1:8889/mcp` |
+| Codex | Lines for `~/.codex/config.toml` (`[mcp_servers.soranix]`, `url`, `http_headers`) |
+| VS Code, Cursor and others | A `"soranix"` entry (`type`, `url`, `headers`) for `servers` in VS Code's `mcp.json`, or `mcpServers` elsewhere |
+
+Soranix must be running with the local API on. It answers MCP clients of the 2026-07-28 revision and older ones that start with `initialize`. A new token means pasting the setup again.
 
 ### What differs on Mac and Linux
 
@@ -450,6 +468,7 @@ lipo -create voice-arm64 voice-x86_64 -output helpers/voice-mac && rm voice-arm6
 | `tunein.js`, `tunein-main.js` | TuneIn: stations and podcasts in the player, and TuneIn's directory in the main process |
 | `radio.js`, `radio-main.js` | Radio: stations in the player, and the Radio Browser client in the main process |
 | `api.js`, `api-main.js` | Local API: the player's answers, and the server on `127.0.0.1:8889` |
+| `mcp-main.js` | Local API for AI agents: the MCP server on `127.0.0.1:8889/mcp`, and the setups it copies |
 | `i18n.js`, `locales/` | The languages ([how to add one](#languages-and-translations)) |
 | `eq-frame.js` | The equalizer and the sound output, inside the player that makes the sound |
 | `versions.js` | The version history in the About window |

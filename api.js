@@ -56,10 +56,11 @@ window.desktop?.onApiAsk?.(async (id, command, value) => {
 });
 
 /* Settings > Local API */
-const APIS = { on: false, running: false, error: '', url: '' };
+const APIS = { on: false, running: false, error: '', url: '', mcp: '' };
 async function setApi(fn) {
   Object.assign(APIS, (await window.desktop.api(fn)) || {});
   if (fn === 'copy-token') return showMsg('API TOKEN COPIED', 1500);
+  if (fn.startsWith('copy-mcp:')) return showMsg('COPIED, WITH THE TOKEN: PASTE IT IN YOUR AGENT', 2500);
   if (fn === 'new-token') return showMsg('NEW API TOKEN - THE OLD ONE NO LONGER WORKS', 3000);
   if (APIS.error === 'port') return winAlert('The local API could not start: another program already uses its port (8889).', { title: 'LOCAL API' });
   if (APIS.error) return winAlert('The local API could not start.', { title: 'LOCAL API' });
@@ -72,5 +73,17 @@ const apiItems = () => [
   { label: 'Copy the address', disabled: !APIS.running, fn: () => copyText(APIS.url, 'ADDRESS') },
   { label: 'Copy the token', disabled: !APIS.running, fn: () => setApi('copy-token') },
   { label: 'Make a new token (the old one stops working)', disabled: !APIS.on, fn: () => setApi('new-token') },
+  '-',
+  { label: 'MCP, for AI agents (Claude Code, Codex, Copilot...)', disabled: !APIS.running, sub: mcpItems },
+];
+// what to paste in each agent (main.js copies it: the page never sees the token)
+const mcpItems = () => [
+  { label: 'Copy the command for Claude Code', fn: () => setApi('copy-mcp:claude') },
+  { label: 'Copy the command for GitHub Copilot CLI', fn: () => setApi('copy-mcp:copilot') },
+  { label: 'Copy the command for Gemini CLI', fn: () => setApi('copy-mcp:gemini') },
+  { label: 'Copy the lines for Codex (in ~/.codex/config.toml)', fn: () => setApi('copy-mcp:codex') },
+  { label: 'Copy the JSON for VS Code, Cursor and others', fn: () => setApi('copy-mcp:json') },
+  '-',
+  { label: 'Copy the MCP address', fn: () => copyText(APIS.mcp, 'ADDRESS') },
 ];
 window.desktop?.api?.('get').then(s => Object.assign(APIS, s || {})).catch(() => {});

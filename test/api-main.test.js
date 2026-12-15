@@ -136,7 +136,7 @@ function settings(t, { saved, port = 0 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soranix-api-')), file = path.join(dir, 'api.json'), copied = [];
   if (saved !== undefined) fs.writeFileSync(file, saved);
   const f = fakePage((_id, c, _v, answer) => answer(c === 'status' ? { status: { state: 'stopped' } } : {}));
-  const api = register(f.ipc, { getPath: () => dir }, { page: () => f.page, copy: s => copied.push(s), port });
+  const api = register(f.ipc, { getPath: () => dir, getVersion: () => '1.2.3' }, { page: () => f.page, copy: s => copied.push(s), port });
   t.after(async () => { await f.set('off'); fs.rmSync(dir, { recursive: true, force: true }); });
   return { ...f, api, copied, read: () => JSON.parse(fs.readFileSync(file, 'utf8')) };
 }
@@ -152,6 +152,20 @@ test('off until turned on; on makes a token, and the page never sees it', async 
   await s.set('copy-token'); assert.deepEqual(s.copied, [s.read().token]);
   assert.equal((await s.set('off')).running, false);
   await assert.rejects(get(on.url, s.read().token));
+});
+
+test('MCP: what to paste in each agent, with the token, copied by main.js', async t => {
+  const s = settings(t); const on = await s.set('on'); const token = s.read().token;
+  assert.match(on.mcp, /^http:\/\/127\.0\.0\.1:\d+\/mcp$/); assert.ok(!JSON.stringify(on).includes(token));
+  for (const agent of ['claude', 'copilot', 'gemini', 'codex', 'json']) {
+    const r = await s.set('copy-mcp:' + agent);
+    assert.ok(!JSON.stringify(r).includes(token), 'the page never sees it');
+    assert.ok(s.copied.at(-1).includes(on.mcp) && s.copied.at(-1).includes('Bearer ' + token), agent);
+  }
+  assert.equal(s.copied[0], `claude mcp add --transport http soranix ${on.mcp} --header "Authorization: Bearer ${token}"`);
+  const n = s.copied.length;
+  for (const agent of ['nope', 'toString', '__proto__', '']) await s.set('copy-mcp:' + agent);
+  assert.equal(s.copied.length, n, 'an agent we don\'t know: nothing copied');
 });
 
 test('a new token: the old one stops working at once', async t => {
