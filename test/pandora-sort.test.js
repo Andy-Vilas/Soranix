@@ -66,3 +66,16 @@ test('Discover\'s station tiles: Shuffle first, then in the order chosen', () =>
   store.pdSort = 'pandora'; store.pdPlayedAt = {};
   assert.deepEqual(order(items).map(x => x.id), ['q', 'a', 'b']);
 });
+
+test('the button: the order now; each click the next one, round and round', () => {
+  const store = {}, LS = { get: (k, d) => (k in store ? store[k] : d) };
+  const pdSortNow = take(/^const pdSortNow = .*;$/m, 'pdSortNow', { LS });
+  const PD_ORDERS = take(/^const PD_ORDERS = .*;$/m, 'PD_ORDERS');
+  const label = take(/^const pdSortLabel = .*;$/m, 'pdSortLabel', { pdSortNow });
+  const next = take(/^const pdSortNext = .*;$/m, 'pdSortNext', { pdSortNow, PD_ORDERS });
+  assert.equal(label(), 'Sort: recently played'); assert.equal(next(), 'az');
+  store.pdSort = 'az'; assert.equal(label(), 'Sort: A to Z'); assert.equal(next(), 'pandora');
+  store.pdSort = 'pandora'; assert.equal(label(), "Sort: Pandora's order"); assert.equal(next(), 'recent');
+  const ytm = fs.readFileSync(path.join(__dirname, '..', 'ytm.js'), 'utf8');
+  assert.match(ytm, /if \(YT\.svc === 'pd'\) view\.actions = \[\[pdSortLabel\(\), \(\) => pdSortSet\(pdSortNext\(\)\)\]\];/, 'on Pandora\'s Discover');
+});

@@ -68,6 +68,10 @@ function pdSorted(list, how, playedAt) {
   return list.map((p, i) => [p, i]).sort((x, y) => ((playedAt[y[0].id] || 0) - (playedAt[x[0].id] || 0)) || x[1] - y[1]).map(x => x[0]);
 }
 const pdSortNow = () => LS.get('pdSort', 'recent');
+// the button above Discover's tiles: the order now; a click, the next one
+const PD_ORDERS = ['recent', 'az', 'pandora'];
+const pdSortLabel = () => ({ recent: 'Sort: recently played', az: 'Sort: A to Z', pandora: "Sort: Pandora's order" })[pdSortNow()] || 'Sort: recently played';
+const pdSortNext = () => PD_ORDERS[(PD_ORDERS.indexOf(pdSortNow()) + 1) % PD_ORDERS.length];
 // a new order: the sidebar, and Discover's tiles when they're showing
 function pdSortSet(k) { LS.set('pdSort', k); ytRenderTree(); if (L.view?.node === 'ythome') ytHome(); }
 function pdPlayed(station) {

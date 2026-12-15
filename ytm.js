@@ -978,6 +978,8 @@ async function ytSearch(q, filter = YT.searchTab || 'all', push = true) {
 const HOME_WANT = ['Listen again', 'Music videos for you', 'Featured playlists for you', 'Albums for you', 'New releases', 'Mixed for you', 'Song mixes', 'Trending songs for you'];
 async function ytHome() {
   const view = { node: 'ythome', title: 'Discover new music', sub: 'Picked for you by ' + W().name, kind: 'cards', rows: [], loading: true };
+  // (Pandora: one button, the stations' order: the sidebar and the tiles follow it)
+  if (YT.svc === 'pd') view.actions = [[pdSortLabel(), () => pdSortSet(pdSortNext())]];
   setView(view);
   try {
     const shelves = await ytCached('home', YT_KEEP.list, () => ytCall('home'));
