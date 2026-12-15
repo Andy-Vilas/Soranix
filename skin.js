@@ -153,6 +153,7 @@ async function skinApply(name) {
   document.body.classList.toggle('sk-gen', !!g && !!cut.gTL);
   document.body.classList.toggle('sk-pl', !!p && !!cut.plTL);
   document.body.classList.toggle('sk-eq', !!eq);
+  document.body.classList.toggle('sk-ownlogo', LS.get('skinLogo', false));
   skinRefresh();
   LS.set('skin', name);
   // the lyrics take the skin's colours too (unless another lyrics theme was picked)
@@ -165,7 +166,7 @@ function skinOff(keepName) {
   const r = document.documentElement.style;
   for (const k of [...r]) if (k.startsWith('--sk-') || k.startsWith('--sc-')) r.removeProperty(k);
   $('#skin-css')?.remove();
-  document.body.classList.remove('skinned', 'sk-gen', 'sk-pl', 'sk-eq');
+  document.body.classList.remove('skinned', 'sk-gen', 'sk-pl', 'sk-eq', 'sk-ownlogo');
   Object.assign(SKIN, { on: false, name: '', img: {}, url: {}, cut: {}, colors: {}, vis: [] });
   if (typeof setLyricsTheme === 'function' && LS.get('lyrTheme', 'green') === 'skin') setLyricsTheme('skin', true);   // (shows Default)
   if (typeof setChatTheme === 'function' && (LS.get('chatTheme') || LS.get('lyrTheme', 'green')) === 'skin') setChatTheme('skin', true);
@@ -237,6 +238,8 @@ async function skinItems() {
     ...SKIN_BUILTIN.filter(n => !/^Classic\b/i.test(n)).map(item),
     ...(mine.length ? ['-', ...mine.map(item)] : []),
     '-',
+    // only the picture changes: a click there still switches the music service
+    { label: "Show the skin's own logo", check: LS.get('skinLogo', false), disabled: !SKIN.on, fn: () => { const on = !LS.get('skinLogo', false); LS.set('skinLogo', on); document.body.classList.toggle('sk-ownlogo', on); showMsg(on ? "LOGO: THE SKIN'S OWN" : 'LOGO: SORANIX', 1500); } },
     { label: 'Get skins (Winamp Skin Museum)...', fn: () => window.open('https://skins.webamp.org/', '_blank') },
     { label: 'Load a skin file (.wsz)...', fn: skinPickFile },
     { label: 'Open the skins folder', fn: () => window.desktop.skins('folder') },
@@ -391,6 +394,8 @@ body.skinned #w-main.minibar .mini-seek i::after{content:"";position:absolute;ri
    own logo in the service's colour (green, red, orange, cyan), drawn over the skin's logo corner */
 body.skinned #w-main .badge{left:247px;top:73px}
 body.skinned #w-main .badge::after{display:none}
+/* (Skins > Show the skin's own logo: the same button, with nothing drawn over the skin's picture) */
+body.skinned.sk-ownlogo #w-main #acct.badge{background:none!important;filter:none}
 /* ===== equalizer (eqmain.bmp) ===== */
 body.skinned.sk-eq #w-eqz:not(.shaded) .zoom{background:var(--sk-eqmain) 0 0 no-repeat;border:none;box-shadow:none;height:116px}
 body.skinned.sk-eq #w-eqz .title{position:relative;padding:0;background:var(--sk-eqmain) 0 -134px no-repeat}

@@ -663,6 +663,7 @@
   "Token request failed (__I18N_0__)",
   "Top Voted",
   "Top rated albums",
+  "Libraries",
   "Top rated artists",
   "Top rated songs",
   "Track: __I18N_0__",
@@ -872,5 +873,7 @@
   "Play TuneIn radio stations and podcasts",
   "TuneIn stations",
   "Add to TuneIn favorites",
-  "Search TuneIn"
+  "Search TuneIn",
+  "LOGO: THE SKIN'S OWN",
+  "LOGO: SORANIX"
 ]

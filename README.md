@@ -183,6 +183,7 @@ Spotify Premium mode needs **Spotify Premium** (Spotify's rule for playback in t
 - Classic Winamp skins (`.wsz`): drop one in or pick it from the skin menu. The player, equalizer, playlist, library and every other window follow it. **Default skin** goes back.
 - **Built-in skins:** new installs start with the **Classic** skin. Also included: Classic Amber, Classic Cherry, Classic Emerald, Bento Classified and Nucleo NLog.
 - With a skin on, the logo keeps its service's color (green Spotify, red YouTube Music, orange SoundCloud, light blue Local player, violet Navidrome, orange and black Plex, mint green Radio, teal TuneIn, blue Pandora), and the library's and Now Playing's buttons wear the skin's colors.
+- **The skin's own logo:** Skins > Show the skin's own logo takes Soranix's logo off the skin. A click there still switches the music service.
 - A 10-band **equalizer** with presets (Classical, Club, Dance, Full Bass and more), in its own window.
 
 **Visualizer window**
@@ -443,7 +444,7 @@ lipo -create voice-arm64 voice-x86_64 -output helpers/voice-mac && rm voice-arm6
 | `index.html`, `style.css` | Windows and theme |
 | `helpers/balance.cs` | The small Windows helper for left/right balance |
 | `skin.js` | Classic Winamp skins (.wsz): reads them and dresses every window |
-| `helpers/clip.cs` | The small Windows helper that notices copied music links |
+| `link-watch.js` | Notices copied music links |
 | `installer/` | WiX installer definition and build script |
 | `electron-builder.yml`, `scripts/vmp-sign.js` | Mac and Linux packaging, and castLabs signing for Mac ([docs/SIGNING.md](docs/SIGNING.md)) |
 | `.github/workflows/` | The GitHub Actions builds: the Windows MSI, and Mac and Linux |

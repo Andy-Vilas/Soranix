@@ -5,7 +5,7 @@
 // through to the desktop and other apps, so the player windows float freely like a
 // classic desktop player. The page is served from http://127.0.0.1:8888/ (the Redirect
 // URI registered with Spotify) by a tiny built-in server, so no Python is needed.
-const { app, BrowserWindow, components, screen, ipcMain, shell, Menu, session, webFrameMain, Notification, Tray, dialog } = require('electron');
+const { app, BrowserWindow, components, screen, ipcMain, shell, Menu, session, webFrameMain, Notification, Tray, dialog, clipboard } = require('electron');
 const { PLAYABLE_EXT, UNSUPPORTED_EXT, MIME_BY_EXT, readTags } = require('./local-tags');
 const http = require('http');
 const { spawn, execFile, execFileSync } = require('child_process');
@@ -1978,32 +1978,11 @@ app.whenReady().then(async () => {
   ipcMain.handle('start-link', () => { const l = startLink; startLink = ''; return l; });
   // Settings > Links > Play copied links: a new music link copied in another app (Discord,
   // Telegram, a browser...) shows a Windows notification, and clicking it plays the link.
-  // The clipboard is watched by a tiny helper (helpers/clip.exe), not by Soranix itself:
-  // reading the clipboard waits on whichever app put something there, and a stuck app would
-  // freeze Soranix. Windows tells the helper when the clipboard changes (no polling); it quits
-  // with Soranix.
-  let clipProc = null, clipNote = null;
-  const clipStop = () => { try { clipProc?.kill(); } catch {} clipProc = null; };
-  app.on('will-quit', clipStop);
-  ipcMain.handle('link-watch', (_e, on) => {
-    clipStop();
-    if (PORTED) return PORTED.linkWatch(on, text => { if (win && !win.isDestroyed()) win.webContents.send('link-event', { type: 'copied', text }); });
-    if (!on) return false;
-    const exe = path.join(ROOT, 'helpers', 'clip.exe');
-    if (!fs.existsSync(exe)) return false;
-    clipProc = spawn(exe, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
-    clipProc.on('error', () => { clipProc = null; });
-    let buf = '';
-    clipProc.stdout.on('data', d => {
-      buf += d; const lines = buf.split(/\r?\n/); buf = lines.pop();
-      for (const l of lines) {
-        const t = Buffer.from(l.trim(), 'base64').toString('utf8');
-        if (t && win && !win.isDestroyed()) win.webContents.send('link-event', { type: 'copied', text: t });
-      }
-    });
-    const me = clipProc; clipProc.on('exit', () => { if (clipProc === me) clipProc = null; });
-    return true;
-  });
+  // (link-watch.js reads the clipboard; nothing else is started for it)
+  let clipNote = null;
+  const linkWatch = require('./link-watch').linkWatcher(clipboard);
+  app.on('will-quit', () => linkWatch(false));
+  ipcMain.handle('link-watch', (_e, on) => linkWatch(!!on, text => { if (win && !win.isDestroyed()) win.webContents.send('link-event', { type: 'copied', text }); }));
   ipcMain.handle('link-notify', (_e, title, body, text) => {
     if (!Notification.isSupported()) return false;
     try { clipNote?.close(); } catch {}
