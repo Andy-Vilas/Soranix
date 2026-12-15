@@ -168,13 +168,25 @@
     ready: () => (YT.on ? !!YT.ready : !!(S.deviceId || (typeof spfOn === 'function' && spfOn()))),
     load: (svc, it) => (svc === 'spotify' ? spotifyRows(it) : webRows(svc, it)),
     playRows: (rows, i) => { playing = true; try { return playList(rows, i); } finally { playing = false; } },
-    switchTo: svc => switchService(svc),
+    // (a switch from the library's Favorites or Recent: back there once the other service is ready,
+    //  not on that service's start page)
+    switchTo: svc => {
+      const node = root.L?.view?.node || '';
+      if (/^sx(fav|recent)$/.test(node)) store.set('sxReturnTo', { node, at: Date.now() });
+      switchService(svc);
+    },
     queue: () => [...QU.items, ...S.now.slice(S.plCur + 1)].slice(0, 10).map(t => ({ name: t.name || '', artist: t.artist || '', img: t.imgLarge || t.img || '' })),
     stations: svc => webCall(svc, 'liked'),
     shuffle: shuffled,
   });
   root.SxRemote = remote;
   root.remoteCommand = (name, value) => remote.command(name, value);
-  root.remoteResume = () => remote.resume();
+  root.remoteResume = async () => {
+    await remote.resume();
+    const back = store.get('sxReturnTo', null);
+    if (!back) return;
+    store.del('sxReturnTo');
+    if (Date.now() - back.at < 60000 && typeof openNode === 'function') openNode(back.node);
+  };
   root.remoteNote = (tracks, i) => { if (!playing) remote.noteFromView(L.view, tracks, i); };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -362,6 +362,23 @@ test('in the page: switched for the car, then played once the service is ready',
   same(again.did, [['play', ['s9'], 0]]);
 });
 
+test('in the page: a switch from the library\'s Favorites comes back to Favorites, not the service\'s start page', async () => {
+  const opened = [];
+  const { w, did, store } = inPage({ L: { view: { node: 'sxfav' } } });
+  await w.remoteCommand('play_item', { item: { svc: 'ti', kind: 'station', id: 's9' } });
+  same(did, [['switch', 'ti']]);
+  const again = inPage({ YT: { on: true, svc: 'ti', ready: true }, openNode: id => opened.push(id) });
+  Object.assign(again.store, store);
+  await again.w.remoteResume();
+  same(opened, ['sxfav']);
+  await again.w.remoteResume();
+  same(opened, ['sxfav'], 'once');
+  // (from elsewhere, the car: the library left as the service opens it)
+  const car = inPage({ L: { view: { node: 'ythome' } } });
+  await car.w.remoteCommand('play_item', { item: { svc: 'ti', kind: 'station', id: 's9' } });
+  assert.equal(car.store.sxReturnTo, undefined);
+});
+
 test('in the page: storage that can\'t be read or written is no news', async () => {
   const { w } = inPage({ localStorage: { getItem: () => '{broken', setItem: () => { throw new Error('full'); }, removeItem: () => { throw new Error('no'); } } });
   same(await w.remoteCommand('recent'), { items: [] });
