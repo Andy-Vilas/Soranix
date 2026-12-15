@@ -54,10 +54,33 @@ const PD_LOCAL = {
     a.src = s.url;
     if (Number(startMs) > 0) a.addEventListener('loadedmetadata', () => { a.currentTime = Number(startMs) / 1000; }, { once: true });
     await a.play().catch(e => { if (!/interrupted|aborted/i.test(e.message)) throw e; });
+    pdPlayed(s.track?.station || PD.stationOf[String(id)]);   // (the stations' order: recently played)
     return true;
   },
   async cue() { return true; },
 };
+/* Your stations' order in the library: recently played first (Soranix keeps when each one last
+   played: Pandora's list doesn't say), A to Z, or Pandora's own. Shuffle stays on top (Liked). */
+function pdSorted(list, how, playedAt) {
+  if (how === 'az') return list.slice().sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base', numeric: true }));
+  if (how === 'pandora') return list.slice();
+  // (recently played: the ones played, newest first; then the rest in Pandora's order)
+  return list.map((p, i) => [p, i]).sort((x, y) => ((playedAt[y[0].id] || 0) - (playedAt[x[0].id] || 0)) || x[1] - y[1]).map(x => x[0]);
+}
+const pdSortNow = () => LS.get('pdSort', 'recent');
+function pdPlayed(station) {
+  if (!station) return;
+  const at = LS.get('pdPlayedAt', {});
+  if (at[station] && Date.now() - at[station] < 60000) return;   // (the same station's next song: no change)
+  at[station] = Date.now(); LS.set('pdPlayedAt', at);
+  if (YT.svc === 'pd' && pdSortNow() === 'recent') ytRenderTree();
+}
+// right-click on one of your stations: how they're sorted
+const pdSortItems = () => [
+  { label: 'Stations: recently played first', check: pdSortNow() === 'recent', fn: () => { LS.set('pdSort', 'recent'); ytRenderTree(); } },
+  { label: 'Stations: A to Z', check: pdSortNow() === 'az', fn: () => { LS.set('pdSort', 'az'); ytRenderTree(); } },
+  { label: 'Stations: in Pandora\'s order', check: pdSortNow() === 'pandora', fn: () => { LS.set('pdSort', 'pandora'); ytRenderTree(); } },
+];
 const pdRoute = async (fn, args) => {
   if (fn in PD_LOCAL) return PD_LOCAL[fn](...args);
   const r = await window.desktop.pdapi(fn, args);

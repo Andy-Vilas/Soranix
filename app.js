@@ -3739,7 +3739,8 @@ function setupSxMenus() {
     else if (id.startsWith('ytpl:')) { const p = YT.playlists.find(x => 'ytpl:' + x.id === id); if (p) it = { svc, kind: 'playlist', id: String(p.id), name: p.name, img: p.img || '' }; }
     if (!it) return;
     e.preventDefault(); e.stopPropagation();
-    openMenu(e, [{ label: 'Add to Favorites', fn: () => sxFavorite(it) }]);
+    // (one of your Pandora stations: also how they're sorted)
+    openMenu(e, [{ label: 'Add to Favorites', fn: () => sxFavorite(it) }, ...(svc === 'pd' && id.startsWith('ytpl:') && typeof pdSortItems === 'function' ? ['-', ...pdSortItems()] : [])]);
   });
 }
 // Settings > Favorites: kept in a file (a new computer or phone), or from one

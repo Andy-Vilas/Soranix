@@ -1,0 +1,52 @@
+// Pandora's stations in the library (pandora.js): recently played first, A to Z, or Pandora's own
+// order; when each one last played is kept by Soranix (Pandora's list doesn't say).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'pandora.js'), 'utf8');
+const take = (re, name, deps = {}) => { const m = re.exec(SRC); assert.ok(m, name); return new Function(...Object.keys(deps), `${m[0]}\nreturn ${name};`)(...Object.values(deps)); };
+const pdSorted = take(/^function pdSorted\(list, how, playedAt\) \{[\s\S]*?\n\}/m, 'pdSorted');
+const names = l => l.map(p => p.name);
+const STATIONS = [{ id: '1', name: 'Tom Petty Radio' }, { id: '2', name: 'classic Country' }, { id: '3', name: 'Adele Radio' }, { id: '4', name: 'Station 10' }, { id: '5', name: 'Station 9' }];
+
+test('recently played first, newest first; the rest in Pandora\'s order', () => {
+  assert.deepEqual(names(pdSorted(STATIONS, 'recent', { 3: 200, 5: 100 })), ['Adele Radio', 'Station 9', 'Tom Petty Radio', 'classic Country', 'Station 10']);
+  assert.deepEqual(names(pdSorted(STATIONS, 'recent', {})), names(STATIONS), 'nothing played yet: Pandora\'s order');
+});
+
+test('A to Z: no matter the capitals, numbers in number order', () => {
+  assert.deepEqual(names(pdSorted(STATIONS, 'az', {})), ['Adele Radio', 'classic Country', 'Station 9', 'Station 10', 'Tom Petty Radio']);
+});
+
+test('Pandora\'s own order, and the list itself never changed', () => {
+  const copy = STATIONS.slice();
+  assert.deepEqual(names(pdSorted(STATIONS, 'pandora', { 3: 1 })), names(STATIONS));
+  pdSorted(STATIONS, 'az', {}); pdSorted(STATIONS, 'recent', { 3: 1 });
+  assert.deepEqual(STATIONS, copy);
+});
+
+test('a station playing is noted once a minute at most, and the list follows it', () => {
+  const store = {}, LS = { get: (k, d) => (k in store ? store[k] : d), set: (k, v) => { store[k] = v; } };
+  let drawn = 0, now = 1000000;
+  const D = { now: () => now };
+  const deps = { LS, YT: { svc: 'pd' }, ytRenderTree: () => drawn++, Date: D };
+  const pdSortNow = take(/^const pdSortNow = .*;$/m, 'pdSortNow', { LS });
+  const pdPlayed = take(/^function pdPlayed\(station\) \{[\s\S]*?\n\}/m, 'pdPlayed', { ...deps, pdSortNow });
+  pdPlayed('st1'); now += 30000; pdPlayed('st1'); now += 31000; pdPlayed('st1'); pdPlayed(null);
+  assert.equal(store.pdPlayedAt.st1, 1061000);
+  assert.equal(drawn, 2);
+  store.pdSort = 'az'; now += 61000; pdPlayed('st1');
+  assert.equal(drawn, 2, 'A to Z: nothing to move');
+});
+
+test('the menu offers the three orders, the one in use ticked', () => {
+  const store = { pdSort: 'az' }, LS = { get: (k, d) => (k in store ? store[k] : d), set: (k, v) => { store[k] = v; } };
+  let drawn = 0;
+  const pdSortNow = take(/^const pdSortNow = .*;$/m, 'pdSortNow', { LS });
+  const items = take(/^const pdSortItems = [\s\S]*?\n\];$/m, 'pdSortItems', { LS, pdSortNow, ytRenderTree: () => drawn++ })();
+  assert.deepEqual(items.map(i => i.check), [false, true, false]);
+  items[0].fn();
+  assert.equal(store.pdSort, 'recent'); assert.equal(drawn, 1);
+});
