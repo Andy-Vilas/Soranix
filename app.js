@@ -3712,14 +3712,20 @@ async function openSxList(id, push = true) {
   if (!view.rows.length) view.empty = fav ? 'Nothing here yet: right-click a playlist, album or radio station and pick Add to Favorites.' : 'Nothing played yet.';
   if (L.view === view) renderView();
 }
-// right-click on a Favorites or Recent card; on a liked list or playlist in the sidebar
-// (on the whole page: the card grid, #cards, is only made when the library first shows cards)
+// right-click on a library card: the menu its row has in a list (a song's; an album's, playlist's or
+// station's, with Add to Favorites), or a Favorites / Recent card's own; on a liked list or playlist
+// in the sidebar (on the whole page: the card grid, #cards, is only made when the library first shows cards)
 function setupSxMenus() {
   document.addEventListener('contextmenu', e => {
     const c = e.target.closest?.('#cards .ytcard'), v = L.view;
-    if (!c || !/^sx(fav|recent)$/.test(v?.node || '')) return;
+    const r = c && v?.rows[+c.dataset.i]; if (!r) return;
+    if (!/^sx(fav|recent)$/.test(v.node || '')) {
+      e.preventDefault(); e.stopPropagation();
+      if (r.type === 'track') return songMenu(e, [r], { from: 'lib' });
+      return r.type === 'playlist' && !YT.on ? playlistMenu(e, r) : containerMenu(e, r);
+    }
     e.preventDefault(); e.stopPropagation();
-    const it = v.rows[+c.dataset.i]?.sx; if (!it) return;
+    const it = r.sx; if (!it) return;
     const again = () => openSxList(v.node, false), i = +c.dataset.i;
     const move = to => remoteCommand('moveFavorite', { key: it.key, to }).then(again);
     openMenu(e, v.node === 'sxfav' ? [

@@ -103,3 +103,11 @@ test('the Favorites menus hook only what the page has from the start', () => {
   assert.deepEqual(hooked.filter(id => !ids.has(id)), []);
   assert.match(setup, /document\.addEventListener\('contextmenu'/);
 });
+
+// (cards once had no right-click menu at all: a Pandora station's tile couldn't be added to Favorites)
+test('a library card\'s right-click: its row\'s menu (a song\'s, or a playlist\'s, album\'s or station\'s)', () => {
+  const setup = /^function setupSxMenus\(\) \{[\s\S]*?\n\}/m.exec(APP)[0];
+  assert.match(setup, /if \(!\/\^sx\(fav\|recent\)\$\/\.test\(v\.node \|\| ''\)\) \{[\s\S]*?songMenu\(e, \[r\], \{ from: 'lib' \}\)[\s\S]*?containerMenu\(e, r\)/);
+  const web = fs.readFileSync(path.join(__dirname, '..', 'ytm.js'), 'utf8');
+  assert.match(/^function webContainerMenu\(r\) \{[\s\S]*?\n\}/m.exec(web)[0], /sxFavItem\(sxItemOf\(r\)\)/, 'which has Add to Favorites');
+});
