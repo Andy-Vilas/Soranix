@@ -180,8 +180,7 @@ Spotify Premium mode needs **Spotify Premium** (Spotify's rule for playback in t
 **Skins and equalizer**
 - Classic Winamp skins (`.wsz`): drop one in or pick it from the skin menu. The player, equalizer, playlist, library and every other window follow it. **Default skin** goes back.
 - **Built-in skins:** new installs start with the **Classic** skin. Also included: Classic Amber, Classic Cherry, Classic Emerald, Bento Classified and Nucleo NLog.
-- With a skin on, the logo keeps its service's color (green Spotify, red YouTube Music, orange SoundCloud, light blue Local player, violet Navidrome, orange and black Plex, mint green Radio, teal TuneIn, blue Pandora), and the library's and Now Playing's buttons wear the skin's colors.
-- **The skin's own logo:** Skins > Show the skin's own logo takes Soranix's logo off the skin. A click there still switches the music service.
+- **The logo:** a skin shows its own logo. Turn on **Settings > Soranix's logo on skins** to have Soranix's there, in its service's color (green Spotify, red YouTube Music, orange SoundCloud, light blue Local player, violet Navidrome, orange and black Plex, mint green Radio, teal TuneIn, blue Pandora). Either way, a click there switches the music service. The library's and Now Playing's buttons wear the skin's colors.
 - A 10-band **equalizer** with presets (Classical, Club, Dance, Full Bass and more), in its own window.
 
 **Visualizer window**
