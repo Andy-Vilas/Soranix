@@ -83,6 +83,10 @@ contextBridge.exposeInMainWorld('desktop', {
   netease: (fn, arg) => ipcRenderer.invoke('netease-lyrics', fn, arg),
   // Settings > Global hotkeys (Ctrl+Alt+Space / arrows anywhere); answers the ones it couldn't take
   globalKeys: on => ipcRenderer.invoke('global-keys', !!on),
+  // Settings > Local API (api-main.js): api('get' | 'on' | 'off' | 'copy-token' | 'copy-mcp:<agent>' | 'new-token'), and its questions to the player
+  api: fn => ipcRenderer.invoke('api', String(fn || 'get')),
+  onApiAsk: cb => ipcRenderer.on('api-ask', (_e, id, command, value) => cb(id, command, value)),
+  apiAnswer: (id, answer) => ipcRenderer.send('api-answer', id, answer),
   // the buttons under the taskbar preview (prev / play / pause / stop / next)
   onThumbCmd: cb => ipcRenderer.on('thumb-cmd', (_e, cmd) => cb(cmd)),
   // Settings > Minimize to tray / Open when Windows starts: tray({ tray, startup }) -> { tray, startup }
