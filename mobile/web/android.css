@@ -100,3 +100,10 @@ html.android:not(.sx-wide) .win .sx-full { display: none; }
 /* every window's title bar the same height: the title bars' sizes and letters are the page's (skin.js; the panels' titles in the pixel
    font: index.html). Unskinned, the panels' (20 px) are scaled by --z like the classic windows' (14 px), as the skin's are */
 html.android .win.lib > .title { zoom: calc(var(--z, 1) * .7); }
+/* the skin brightens the title bar of the window that has the focus; in the stack nothing overlaps, so a focus highlight tells nothing
+   (and made the library, the one you've just used, the odd one out): every title bar, and the plate round its text, the dim one, as
+   Winamp's and the Equalizer's are */
+html.android body.skinned.sk-gen .win.lib > .title, html.android body.skinned.sk-gen .classic:is(#w-eq, #w-qu, #w-vz) .title {
+  background: var(--sc-gTLi) left top no-repeat, var(--sc-gTRi) right top no-repeat, var(--sc-gTFi) 0 0 repeat-x; }
+html.android body.skinned.sk-gen .win.lib > .title .tname, html.android body.skinned.sk-gen .classic:is(#w-eq, #w-qu, #w-vz) .title .tname {
+  background: var(--sc-gTLEi) left top no-repeat, var(--sc-gTREi) right top no-repeat, var(--sc-gTCi) 0 0 repeat-x; }

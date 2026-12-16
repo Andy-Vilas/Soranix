@@ -483,15 +483,22 @@ body.skinned.sk-gen :is(.win.lib,.win.dlg) > .title .tbtn[data-act=close],body.s
 body.skinned.sk-gen :is(.win.lib,.win.dlg) > .title .tbtn[data-act=close]:active,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tbtn[data-act=close]:active{background:var(--sc-gClose)}
 body.skinned.sk-gen :is(.win.lib,.win.dlg) > .title .tbtn:not([data-act=close]),body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tbtn:not([data-act=close]){right:14px;opacity:.4}
 body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .body{background:none}
-/* every window's title bar the size of Winamp's and the Equalizer's (pictures: 14 px, their letters 6 px tall): this generic frame is 20 px, so
-   scaled to .7 (and, as theirs are, by --z); the pixel-font letters 5 x .7 x 1.72 = 6; the bars' ends where theirs are; the letters on the line the bars run along, 2 px below its middle
-   as theirs are (measured against them on a tablet, in screen pixels: bars 29 to 982 of 1001, letters 22 tall) */
-body.skinned.sk-gen .win.lib > .title{zoom:calc(var(--z,1)*.7)}   /* (the classic windows are scaled by --z, so is this one) */
-body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title{zoom:.7}
-body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title{margin:0 -9.6px 0 -12.2px;padding:0 23px 0 22px}
-body.skinned.sk-gen .win.lib > .title{margin:0 -1.7px 0 -2.4px;padding:0 22.6px 0 24.4px}
-body.skinned.sk-gen .win.lib > .title .pxs{zoom:1.72;position:relative;top:-.6px}
-body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .pxs{zoom:1.72;position:relative;top:-.95px}
+/* every window's title bar the size of Winamp's and the Equalizer's (their pictures are 14 rows): this generic frame's pieces are 20 rows,
+   of which the first 14 are the bar (rows 4 to 10, the stripes: where theirs are) and the frame's edge lines; cropped, not scaled, so no
+   row is dropped or doubled (scaled to .7 the lines were uneven). The panels are scaled like the classic windows, by --z, with the
+   same crisp pixels. The bars' ends where theirs are, the text in the middle (measured against them on a tablet, in screen pixels:
+   bars 29 to 982 of 1001, the letters 22 tall and 2 below the bars' middle line). Dialogs keep the 20-row frame. */
+body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title{height:14px;margin:0 -8.1px 0 -11px;padding:0 14.45px 0 17.05px}
+body.skinned.sk-gen .win.lib > .title{zoom:var(--z,1);image-rendering:pixelated;height:14px;margin:0 -3.4px 0 -4.4px;padding:0 15.27px 0 17.63px}
+body.skinned.sk-gen .win.lib > .title .tname,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname{height:14px;line-height:14px}
+/* the titles' letters: Tiny5 (vendor/tiny5.ttf, a pixel font, SIL OFL), its weight nearest Winamp's lettering (the page's own 3x5 pixel font
+   is thinner and narrower), 8.1 px = 6 rows tall; the page's own pixel-font svg (.pxs) is hidden here */
+body.skinned.sk-gen .win.lib > .title .tname .pxs,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname .pxs{display:none}
+body.skinned.sk-gen .win.lib > .title .tname::after,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname::after{content:attr(data-txt);font:8.1px/1 SxTitle;display:inline-block;vertical-align:middle;position:relative}
+body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname::after{top:1.5px}
+body.skinned.sk-gen .win.lib > .title .tname::after{top:0}
+/* the playlist's title: the same 14 rows of its 20 */
+body.skinned.sk-pl #w-pl .title{height:14px}
 /* colours inside: lists, tables, buttons, boxes */
 body.skinned :is(.win.lib,.win.dlg),body.skinned :is(.win.lib,.win.dlg) .body{color:var(--sk-c-winText)}
 body.skinned .tree,body.skinned .tablewrap,body.skinned .treehead,body.skinned .upn-list,body.skinned .lyr-body .lyr-text,body.skinned .chat-body:not([class*="lyrth-"]) .chat-log,body.skinned .chat-body.lyrth-green .chat-log{background:var(--sk-c-itemBg);color:var(--sk-c-itemFg);border-color:var(--sk-c-divider)}

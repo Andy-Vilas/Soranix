@@ -1,3 +1,4 @@
+@font-face{font-family:"SxTitle";src:url(vendor/tiny5.ttf) format("truetype");font-display:block}
 /* Soranix — classic desktop-player look, drawn in CSS */
 :root{
   --z:2;
