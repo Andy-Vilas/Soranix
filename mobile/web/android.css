@@ -89,3 +89,8 @@ html.android #w-lib .tree { font-size: 14px; }
 html.android #w-lib .tree .node.grp { padding-left: 8px; }
 /* (the page counts a heading as a level: stations under 'Stations (55)' are --lvl 1 but sit where any item under a heading does) */
 html.android #w-lib .tree .node:not(.grp) { padding-left: calc(24px + max(0px, (var(--lvl, 0) - 1) * 16px)); }
+
+/* the library open and another big window (Now Playing, Artist...) opening: it goes beside the library, on the same
+   screen under the stack, the library taking the left half (not over it, cutting it off) */
+html.android.sx-wide.sx-lib-beside #w-lib { width: var(--sx-left) !important; }
+html.android.sx-wide.sx-lib-beside .win.lib:not(#w-lib):not(.md-full) { position: absolute !important; top: var(--sx-lib-y, 0px) !important; height: var(--sx-H, 100%) !important; }

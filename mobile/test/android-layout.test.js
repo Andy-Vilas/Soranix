@@ -25,9 +25,9 @@ function el(id, { h = 0, hidden = false, cls = '' } = {}) {
 // a tablet in landscape (1333 x 755): windows by id, and which are open
 function layoutPage(wins, { W = 1333, H = 755, layout } = {}) {
   const byId = Object.fromEntries(wins.map(w => [w.id, w]));
-  const rootProps = {}, scrolls = [];
-  const root = { clientWidth: W, clientHeight: H, classList: { add() {}, toggle() {} }, style: { setProperty: (k, v) => { rootProps[k] = v; } } };
-  byId.desktop = { scrollTo: o => scrolls.push(o) };
+  const rootProps = {}, rootClasses = {}, scrolls = [];
+  const root = { clientWidth: W, clientHeight: H, classList: { add() {}, toggle: (c, on) => { rootClasses[c] = on; } }, style: { setProperty: (k, v) => { rootProps[k] = v; } } };
+  byId.desktop = { scrollTop: 0, scrollTo(o) { scrolls.push(o); this.scrollTop = o.top; } };
   class Navigator {}
   const p = page({ globals: {
     Navigator, navigator: new Navigator(), innerWidth: W, innerHeight: H,
@@ -51,7 +51,7 @@ function layoutPage(wins, { W = 1333, H = 755, layout } = {}) {
     p.fire('pointermove', { clientX: x, clientY: y, pointerType: 'touch' });
     p.fire('pointerup', { clientX: x, clientY: y, pointerType: 'touch' });
   };
-  return { fit: () => p.window.sxFit(), at, byId, drag, rootProps, scrolls, layout: () => JSON.parse(p.window.localStorage.getItem('sx-layout') || '{}') };
+  return { fit: () => p.window.sxFit(), at, byId, drag, rootProps, rootClasses, scrolls, layout: () => JSON.parse(p.window.localStorage.getItem('sx-layout') || '{}') };
 }
 
 const HALF = Math.round(1333 / 2);
@@ -188,4 +188,35 @@ test('landscape: the library open doesn\'t move the stack (it isn\'t over the ri
   const l = layoutPage([el('w-main', { h: 281 }), el('w-pl', { hidden: true }), el('w-lib', { cls: 'lib' })]);
   l.fit();
   assert.deepEqual(l.at('w-main'), [MIDDLE, 0]);
+});
+
+test('landscape: a window opened above the library: the view stays on the library if you were on it, else the stack slots it in', () => {
+  const lib = el('w-lib', { cls: 'lib', hidden: true }), qu = el('w-qu', { h: 342, hidden: true });
+  const l = layoutPage([el('w-main', { h: 281 }), el('w-eq', { h: 200 }), qu, el('w-pl', { h: 755 }), lib]);
+  l.fit();
+  lib.classList.remove('hidden');
+  l.fit();   // (scrolled down to the library: 755)
+  l.byId.desktop.scrollTop = 755;
+  qu.classList.remove('hidden');
+  l.fit();
+  assert.equal(l.rootProps['--sx-lib-y'], '823px', 'the library moved down: the left stack is now taller than the playlist');
+  assert.equal(l.byId.desktop.scrollTop, 823, 'and the view went with it');
+  // looking at the stack (the top) instead: the view stays put
+  l.byId.desktop.scrollTop = 0;
+  qu.classList.add('hidden');
+  l.fit();
+  assert.equal(l.byId.desktop.scrollTop, 0, 'not pulled down to the library');
+});
+
+test('landscape: Now Playing (a big window) opened with the library open goes beside it, not over it', () => {
+  const lib = el('w-lib', { cls: 'lib' }), lyr = el('w-lyr', { cls: 'lib', hidden: true });
+  const l = layoutPage([el('w-main', { h: 281 }), el('w-pl', { h: 755 }), lib, lyr]);
+  l.fit();
+  assert.equal(!!l.rootClasses['sx-lib-beside'], false, 'the library alone: the whole width');
+  lyr.classList.remove('hidden');
+  l.fit();
+  assert.equal(l.rootClasses['sx-lib-beside'], true, 'both: side by side');
+  lib.classList.add('hidden');
+  l.fit();
+  assert.equal(l.rootClasses['sx-lib-beside'], false, 'Now Playing alone: as always, over the right half beside the stack');
 });

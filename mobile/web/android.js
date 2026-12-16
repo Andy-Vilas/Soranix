@@ -70,7 +70,7 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
   for (const id of STACK) if (!L.order.includes(id)) L.order.push(id);
   const save = () => localStorage.setItem(KEY, JSON.stringify(L));
   const wide = () => innerWidth > innerHeight * 1.15;   // (landscape: two columns)
-  let libOpen = false;
+  let libOpen = false, libAt = 0;   // (the library's place under the stack: last time)
   const shown = id => { const w = document.getElementById(id); return w && !w.classList.contains('hidden'); };
 
   function fit() {
@@ -133,7 +133,13 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
     const root = document.documentElement;
     root.style.setProperty('--sx-lib-y', under + 'px'); root.style.setProperty('--sx-H', H + 'px');
     const lib = document.getElementById('w-lib'), open = !!lib && !lib.classList.contains('hidden');
-    if (open !== libOpen) { libOpen = open; $('#desktop')?.scrollTo?.({ top: open ? under : 0, behavior: 'smooth' }); }
+    root.classList.toggle('sx-lib-beside', open && big);   // (another big window (Now Playing...) opens beside the library, not over it)
+    const desk = $('#desktop');
+    if (open !== libOpen) { libOpen = open; desk?.scrollTo?.({ top: open ? under : 0, behavior: 'smooth' }); }
+    // a window opening (or closing) above moves the library: if it's the library you're looking at, the view
+    // stays with it; if you're looking at the stack, the new window just slots in and the library moves down
+    else if (open && under !== libAt && desk && Math.abs((desk.scrollTop || 0) - libAt) < 8) desk.scrollTo?.({ top: under });
+    libAt = under;
   }
   // ---- grab bars (height)
   function grips() {
