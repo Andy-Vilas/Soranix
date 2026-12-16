@@ -2,7 +2,11 @@
 // genre categories that match your stations' genres, the most of your stations first.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+// (Electron is a stand-in: nothing is installed for the tests)
+const Module = require('node:module'), realLoad = Module._load;
+Module._load = function (req, ...rest) { return req === 'electron' ? { safeStorage: {} } : realLoad.call(this, req, ...rest); };
 const { topGenres } = require('../pandora-main');
+Module._load = realLoad;
 
 const cats = names => names.map(n => ({ categoryName: n, stations: [] }));
 const CATEGORIES = cats(['2010s', 'African', 'Blues', 'Christian and Gospel', 'Classical', 'Classics', 'Country', 'Dance/Electronic', 'Family', 'Jazz', 'New Music', "R&B/Soul/Funk", 'Reggae', 'Rock', "Today's Music", 'Women in Music']);

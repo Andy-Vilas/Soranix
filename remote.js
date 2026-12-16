@@ -148,7 +148,9 @@
   async function webRows(svc, it) {
     const list = it.kind === 'station' ? [station(it)]
       : await webCall(svc, it.kind === 'liked' ? 'liked' : it.kind === 'album' ? 'album' : 'playlist', ...(it.kind === 'liked' ? [] : [it.id]));
-    return (list || []).map(ytRow).filter(Boolean);
+    // (an album's own songs often come without its name, artist and cover: as the library fills them in)
+    const full = it.kind !== 'album' ? x => x : x => ({ ...x, album: x.album || it.name, artists: x.artists?.length ? x.artists : [it.sub].filter(Boolean), img: x.img || it.img, imgLarge: x.imgLarge || it.img });
+    return (list || []).map(x => ytRow(full(x))).filter(Boolean);
   }
   async function spotifyRows(it) {
     if (it.kind === 'liked') return ((await api('/me/tracks?limit=50')).items || []).map(x => mapTrack(x.track)).filter(Boolean);
