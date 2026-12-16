@@ -1,7 +1,7 @@
 # Soranix
 
 **A classic-style desktop music player for Spotify (Premium or free), YouTube Music, SoundCloud, Pandora (USA), live internet radio, TuneIn stations and podcasts, your own Plex or Navidrome server and your own music files. For Windows, and for Mac and Linux (test builds).**
-Skinned, dockable windows, a real playlist editor, MilkDrop-style visuals, synced lyrics, song comments in IRC style, playlists that mix songs from every service, downloads, four languages (English, Swedish, Bahasa Melayu and Brazilian Portuguese), a Discord "Listening to" activity, Last.fm scrobbling, and a design built around one goal: use as few Spotify requests as possible, so you don't hit Spotify's cooldowns.
+Skinned, dockable windows, a real playlist editor, MilkDrop-style visuals, synced lyrics, song comments in IRC style, playlists that mix songs from every service, downloads, Favorites across services, five languages (English, Swedish, Bahasa Melayu, Brazilian Portuguese and Russian), a Discord "Listening to" activity, Last.fm scrobbling, and a design built around one goal: use as few Spotify requests as possible, so you don't hit Spotify's cooldowns.
 
 **[Join the Soranix Discord](https://discord.gg/NGJ5wzVEd5)** for help, ideas and news.
 
@@ -55,7 +55,7 @@ Pick a service when Soranix starts, or switch with the logo on the player. Each 
 
 ![Soranix wearing the Bento Classified skin](docs/screenshots/skin.png)
 
-**In your language:** Soranix speaks English, Swedish, Bahasa Melayu and Brazilian Portuguese, and [you can add yours](#languages-and-translations).
+**In your language:** Soranix speaks English, Swedish, Bahasa Melayu, Brazilian Portuguese and Russian, and [you can add yours](#languages-and-translations).
 
 ![Soranix in Swedish](docs/screenshots/swedish.png)
 
