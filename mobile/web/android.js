@@ -243,16 +243,7 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
       try { showWin('eq', true); showWin('pl', true); showWin('lib', false); } catch (e) { sxWarn('first start\'s windows', e); }
     }
     first = false;
-    grips(); pixelTitles(); fit();
-  }
-  // the classic windows' titles are drawn in the page's own pixel font (setPx); the panels' are plain text: the same font for them
-  // (not the artist's: its title is the artist's name, set as text elsewhere)
-  function pixelTitles() {
-    if (typeof setPx !== 'function') return;
-    for (const id of BIG) {
-      const t = el(id)?.querySelector?.('.title .tname'); if (!t || id === 'w-art' || t.dataset.txt) continue;
-      setPx(t, typeof tr === 'function' ? tr(t.textContent) : t.textContent);
-    }
+    grips(); fit();
   }
   addEventListener('load', () => { setTimeout(start, 300); setTimeout(fit, 1500); reorder(); });
   addEventListener('resize', () => requestAnimationFrame(fit));

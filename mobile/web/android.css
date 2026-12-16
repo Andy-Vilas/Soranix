@@ -97,11 +97,6 @@ html.android .win.lib > .sx-bar::after { top: 18px; }
 html.android .win.lib > .sx-bar .sx-full { position: relative; z-index: 1; box-sizing: border-box; width: 64px; height: 32px; margin-right: 8px; border: 1px solid #7a7d96; border-radius: 4px;
   background: #2c2e4a; color: #d8dae8; font: bold 20px/30px sans-serif; text-align: center; }
 html.android:not(.sx-wide) .win .sx-full { display: none; }
-/* every window's title bar the same: 14 px x --z tall, its pixel-font letters 5 x --z (the page's setPx: android.js gives the panels the
-   same), centred. The classic ones are 14 px (main, equalizer, playlist: the skin's pictures) or, the generic ones (up next, queue,
-   visualizer), 20: those scaled to 14; the panels' 20 px scaled to 14 x --z. The skin pads a title more on the left (its icon) than the
-   right: evened out, measured on the tablet (the text's middle within a third of a pixel of the window's) */
-html.android body.skinned.sk-gen .classic:is(#w-eq, #w-qu, #w-vz) .title { zoom: .7; padding-left: 22px !important; padding-right: 23px !important; }
-html.android body.skinned.sk-gen .win.lib > .title { zoom: calc(var(--z, 1) * .7); padding-left: 24px !important; padding-right: 23px !important; }
+/* every window's title bar the same height: the title bars' sizes and letters are the page's (skin.js; the panels' titles in the pixel
+   font: index.html). Unskinned, the panels' (20 px) are scaled by --z like the classic windows' (14 px), as the skin's are */
 html.android .win.lib > .title { zoom: calc(var(--z, 1) * .7); }
-html.android body.skinned.sk-gen .classic:is(#w-eq, #w-qu, #w-vz) .title .pxs, html.android .win.lib > .title .pxs { zoom: 1.4286; }

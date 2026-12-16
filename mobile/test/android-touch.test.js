@@ -14,7 +14,7 @@ function touchPage() {
     el('div', { id: 'w-main', cls: 'win classic', attrs: { 'data-win': 'main' } }, el('div', { cls: 'title' }, el('span', { cls: 'tbtn' }))),
     el('div', { id: 'w-pl', cls: 'win classic', attrs: { 'data-win': 'pl' } }, el('div', { cls: 'title' }),
       el('div', { id: 'pllist' }, el('div', { cls: 'plrow', attrs: { 'data-i': '0' } }, el('span', { cls: 't', text: '1. Song' })))),
-    el('div', { id: 'w-lib', cls: 'win lib', attrs: { 'data-win': 'lib' } }, el('div', { cls: 'title' }, el('span', { cls: 'tname', text: 'SORANIX LIBRARY' })),
+    el('div', { id: 'w-lib', cls: 'win lib', attrs: { 'data-win': 'lib' } },
       el('div', { cls: 'lib-body' }, el('div', { id: 'libmain', cls: 'libmain' }, el('div', { cls: 'treecol' },
         el('div', { id: 'tree' },
           el('div', { cls: 'node', attrs: { 'data-id': 'search' } }, el('span', { text: 'Search' })),
@@ -35,7 +35,7 @@ function touchPage() {
       requestAnimationFrame: f => setTimeout(f, 0), innerWidth: 400, innerHeight: 800, Navigator, navigator: nav,
       showWin: (k, on) => { log.push(['showWin', k, on]); d.document.querySelector(`.win[data-win="${k}"]`)?.classList.toggle('hidden', !on); },
       closeMenus: () => { log.push(['closeMenus']); $('.menu').style.display = 'none'; },
-      setPx: (e, t) => { e.dataset.txt = t; log.push(['setPx', t]); }, mdFullscreen: x => log.push(['mdFullscreen', x]), MD: { fullscreen: false }, YT: { on: false },
+      mdFullscreen: x => log.push(['mdFullscreen', x]), MD: { fullscreen: false }, YT: { on: false },
     },
     plugins: { App: { addListener: (ev, cb) => { if (ev === 'backButton') app.back = cb; }, minimizeApp: () => { app.minimized++; } } },
   }).load('android.js');
@@ -251,12 +251,6 @@ test('library: with room, sections and their contents side by side (the desktop\
 test('library: Play / Enqueue / More are one bar under both sides', () => {
   const t = touchPage();
   assert.equal(t.$('#w-lib .lib-body').children.includes(t.$('#w-lib .libfoot')), true);
-});
-
-test('the panels\' titles are drawn in the same pixel font as the classic windows\'', async () => {
-  const t = touchPage();
-  await wait(350);
-  assert.deepEqual(t.log.filter(x => x[0] === 'setPx'), [['setPx', 'SORANIX LIBRARY']]);
 });
 
 test('a panel\'s bar: a button for half or the whole width (kept)', async () => {

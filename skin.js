@@ -483,6 +483,15 @@ body.skinned.sk-gen :is(.win.lib,.win.dlg) > .title .tbtn[data-act=close],body.s
 body.skinned.sk-gen :is(.win.lib,.win.dlg) > .title .tbtn[data-act=close]:active,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tbtn[data-act=close]:active{background:var(--sc-gClose)}
 body.skinned.sk-gen :is(.win.lib,.win.dlg) > .title .tbtn:not([data-act=close]),body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tbtn:not([data-act=close]){right:14px;opacity:.4}
 body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .body{background:none}
+/* every window's title bar the size of Winamp's and the Equalizer's (pictures: 14 px, their letters 6 px tall): this generic frame is 20 px, so
+   scaled to .7 (and, as theirs are, by --z); the pixel-font letters 5 x .7 x 1.72 = 6; the bars' ends where theirs are; the letters on the line the bars run along, 2 px below its middle
+   as theirs are (measured against them on a tablet, in screen pixels: bars 29 to 982 of 1001, letters 22 tall) */
+body.skinned.sk-gen .win.lib > .title{zoom:calc(var(--z,1)*.7)}   /* (the classic windows are scaled by --z, so is this one) */
+body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title{zoom:.7}
+body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title{margin:0 -9.6px 0 -12.2px;padding:0 23px 0 22px}
+body.skinned.sk-gen .win.lib > .title{margin:0 -1.7px 0 -2.4px;padding:0 22.6px 0 24.4px}
+body.skinned.sk-gen .win.lib > .title .pxs{zoom:1.72;position:relative;top:-.6px}
+body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .pxs{zoom:1.72;position:relative;top:-.95px}
 /* colours inside: lists, tables, buttons, boxes */
 body.skinned :is(.win.lib,.win.dlg),body.skinned :is(.win.lib,.win.dlg) .body{color:var(--sk-c-winText)}
 body.skinned .tree,body.skinned .tablewrap,body.skinned .treehead,body.skinned .upn-list,body.skinned .lyr-body .lyr-text,body.skinned .chat-body:not([class*="lyrth-"]) .chat-log,body.skinned .chat-body.lyrth-green .chat-log{background:var(--sk-c-itemBg);color:var(--sk-c-itemFg);border-color:var(--sk-c-divider)}
