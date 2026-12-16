@@ -47,111 +47,146 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
   }));
 })();
 
-/* The phone layout (with android.css). The classic windows stand in a stack, zoomed to fit:
-   - portrait: one column, the screen's width; the playlist takes the height that's left;
-   - landscape: two halves, each a stack of its own: at first the player's windows on the left,
-     the playlist on the right (it fills its half's height). The page scrolls as one, both
-     halves together. Every window on one half: that stack in the middle (a window alone goes
-     where it's dragged: left, middle or right). The library, lyrics, MilkDrop... open over the
-     right half (a stack of its own then moves to the left half).
-   A window's title bar held (a short buzz: it lifts), then dragged up or down, moves it in its
-   stack, and in landscape across to the other half; the grab bar under Up Next, the visualizer and the queue sets their
-   height. Order, halves and heights are kept. */
+/* The phone layout (with android.css), Winamp's way: every window is in one stack.
+   - the classic windows (player, equalizer, playlist...) are zoomed to the column's width; the
+     others (library, Now Playing, Artist, MilkDrop, ...) are panels a column wide (or, a button in
+     their title bar, the whole width) with a height of their own;
+   - portrait (a phone, a tablet upright): one column. Landscape: two halves, each a stack of its
+     own: at first the player's windows on the left, the playlist on the right (it fills the height
+     its half has left). Every window on one half: that stack in the middle. A full-width window
+     starts under the taller half, and the halves start again under it;
+   - a window opening slots into its place in the stack (the shorter half, at the end, the first
+     time: then it stays where it was put) and the page scrolls to it; one closing leaves a gap that
+     closes. Whatever else moves, the view stays on what it was showing;
+   - a window's title bar held (a short buzz: it lifts), then dragged up or down, moves it in its
+     stack, and in landscape across to the other half; the grab bar under a window sets its height.
+     Order, halves, widths and heights are kept.
+   MilkDrop full screen is the one that isn't in the stack (it covers everything). */
 (() => {
   const $ = s => document.querySelector(s);
+  const el = id => document.getElementById(id);
   const KEY = 'sx-layout';
-  const STACK = ['w-main', 'w-eqz', 'w-vz', 'w-qu', 'w-eq', 'w-pl'];
+  const STACK = ['w-main', 'w-eqz', 'w-vz', 'w-qu', 'w-eq', 'w-pl'];   // (classic: zoomed to the column)
+  const BIG = ['w-lib', 'w-lyr', 'w-art', 'w-mx', 'w-chat', 'w-md'];   // (panels: a size of their own)
+  const ALL = STACK.concat(BIG), MIN_BIG = 200;
   // the part of each window that grows or shrinks (in drawn pixels), and its smallest size
   const GROW = { 'w-eq': ['#upn-list', 40], 'w-vz': ['#vz-cv', 40], 'w-qu': ['#qu-list', 33] };
-  const L = (() => { try { return Object.assign({ order: STACK.slice(), heights: {}, side: {} }, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { return { order: STACK.slice(), heights: {}, side: {} }; } })();
-  L.side = L.side || {};
+  const fresh = () => ({ order: ALL.slice(), heights: {}, side: {}, wide: {} });
+  const L = (() => { try { return Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { return fresh(); } })();
+  L.side = L.side || {}; L.wide = L.wide || {};
   // a window's half in landscape: 'r' or 'l' (the playlist starts on the right, the rest on the left)
   const sideOf = id => L.side[id] || (id === 'w-pl' ? 'r' : 'l');
-  for (const id of STACK) if (!L.order.includes(id)) L.order.push(id);
+  for (const id of ALL) if (!L.order.includes(id)) L.order.push(id);
   const save = () => localStorage.setItem(KEY, JSON.stringify(L));
   const wide = () => innerWidth > innerHeight * 1.15;   // (landscape: two columns)
-  let libOpen = false, libAt = 0;   // (the library's place under the stack: last time)
-  const shown = id => { const w = document.getElementById(id); return w && !w.classList.contains('hidden'); };
+  const shown = id => { const w = el(id); return w && !w.classList.contains('hidden'); };
+  const stacked = id => shown(id) && !(id === 'w-md' && el(id).classList.contains('md-full'));
+  const hOf = (id, H) => BIG.includes(id) ? Math.max(MIN_BIG, L.heights[id] || H) : el(id).offsetHeight;
+  // where a window is, from the top of the page
+  const topOf = (id, two) => { const w = el(id); return !w ? 0 : two ? (parseInt(w.style.getPropertyValue('--sx-y'), 10) || 0) : (w.offsetTop || 0); };
+  let was = null;   // the last layout: landscape or not, and which windows were showing
+
+  // the page scrolls to a window (a new one, or one asked for again: Eject)
+  function reveal(id, two = wide()) { $('#desktop')?.scrollTo?.({ top: topOf(id, two), behavior: 'smooth' }); }
+  window.sxReveal = id => reveal(id);
 
   function fit() {
+    const desk = $('#desktop');
     const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
     const two = wide(), root = document.documentElement;
     root.classList.toggle('sx-wide', two);
+    const ids = L.order.filter(stacked);
+    // what's at the top of the view now (to hold it there when windows above it change)
+    const before = Object.fromEntries(ids.map(id => [id, topOf(id, was ? was.two : two)]));
+    const anchor = was && was.two === two && desk
+      ? ids.filter(id => was.shown.has(id)).sort((a, b) => before[a] - before[b]).find(id => before[id] + el(id).offsetHeight > (desk.scrollTop || 0)) : null;
     // (landscape: each half is half the screen's width, the windows scaled to it)
     const left = two ? Math.round(W / 2) : W;
     const z = Math.max(1, left / 275);
     root.style.setProperty('--z', z.toFixed(4));
     root.style.setProperty('--sx-left', left + 'px');
-    L.order.forEach((id, i) => { const w = document.getElementById(id); if (w) w.style.order = String(i + 1); });
-    for (const [id, [sel]] of Object.entries(GROW)) { const el = $(sel), h = L.heights[id]; if (el && h) el.style.height = h + 'px'; }
-    // the big windows: under the player (portrait), or over the right-hand half (landscape)
-    const main = $('#w-main');
-    root.style.setProperty('--sx-top', two ? '0px' : (main ? main.offsetHeight : 0) + 'px');
+    L.order.forEach((id, i) => { const w = el(id); if (w) w.style.order = String(i + 1); });
+    for (const [id, [sel]] of Object.entries(GROW)) { const e = $(sel), h = L.heights[id]; if (e && h) e.style.height = h + 'px'; }
+    // the panels: a column wide (the whole width if they were made so), their own height
+    for (const id of BIG) {
+      const w = el(id); if (!w) continue;
+      w.style.setProperty('--sx-h', Math.max(MIN_BIG, L.heights[id] || H) + 'px');
+      w.style.setProperty('--sx-w', (two && !L.wide[id] ? left : W) + 'px');
+    }
     const list = $('#pllist'), pl = $('#w-pl'), pz = $('#w-pl .zoom');
-    if (two) return halves(W, H, left, z, list, pl, pz);
-    if (!list || !pl || pl.classList.contains('hidden')) return;
-    {
+    if (two) halves(W, H, left, z, list, pl, pz, ids);
+    else if (list && pl && !pl.classList.contains('hidden')) {
       pl.style.removeProperty('--pz');
       if (pz) pz.style.width = '275px';
-      // the playlist's song list takes what's left under the other windows
-      const used = L.order.filter(id => id !== 'w-pl' && shown(id)).reduce((h, id) => h + document.getElementById(id).offsetHeight, 0);
+      // the playlist's song list takes what's left under the other classic windows
+      const used = ids.filter(id => STACK.includes(id) && id !== 'w-pl').reduce((h, id) => h + el(id).offsetHeight, 0);
       const room = H - used - (pl.offsetHeight - list.offsetHeight * z);
       list.style.height = Math.max(58, Math.floor(room / z)) + 'px';
     }
+    // a window that opened: the page goes to it; else the view stays on what it showed
+    const opened = ids.filter(id => was && !was.shown.has(id));
+    if (opened.length) reveal(opened[opened.length - 1], two);
+    else if (anchor) { const d = topOf(anchor, two) - before[anchor]; if (d) desk.scrollTop = (desk.scrollTop || 0) + d; }
+    was = { two, shown: new Set(ids) };
   }
 
-  // Landscape: each half's windows one under another, in their order. The playlist fills what's
-  // left of its half's height; everything on one half: it sits in the middle.
-  function halves(W, H, half, z, list, pl, pz) {
-    const ids = L.order.filter(shown);
-    const sides = { l: ids.filter(id => sideOf(id) === 'l'), r: ids.filter(id => sideOf(id) === 'r') };
-    const one = !sides.l.length || !sides.r.length;
-    // a big window open (library, lyrics, MilkDrop...) covers the right half (android.css): a stack
-    // of its own then goes to the left half, not the middle, where half of it would be under it
-    const big = [...document.querySelectorAll('.win.lib')].some(w => w.id !== 'w-lib' && !w.classList.contains('hidden'));   // (the library isn't one: it goes under the stack)
+  // Landscape: the windows in their order, each on its half; the playlist fills what's left of its
+  // half's height (under the other classic windows there); a full-width one starts under both halves.
+  function halves(W, H, half, z, list, pl, pz, ids) {
     if (pl && pz) { pl.style.setProperty('--pz', z.toFixed(4)); pz.style.width = '275px'; }
     if (list && pl && shown('w-pl')) {
-      const others = sides[sideOf('w-pl')].filter(id => id !== 'w-pl').reduce((h, id) => h + document.getElementById(id).offsetHeight, 0);
+      const mine = sideOf('w-pl');
+      const others = ids.filter(id => STACK.includes(id) && id !== 'w-pl' && sideOf(id) === mine).reduce((h, id) => h + el(id).offsetHeight, 0);
       const chrome = pl.offsetHeight - list.offsetHeight * z;
       list.style.height = Math.max(58, Math.floor((H - others - chrome) / z)) + 'px';
     }
-    let under = 0;   // (where the stacks end: the library starts there)
-    for (const s of ['l', 'r']) {
-      // (one stack: where it was put, L.alone: the middle at first; the left half if a big window
-      //  covers the right)
-      const x = one ? (big || L.alone === 'l' ? 0 : L.alone === 'r' ? W - half : Math.round((W - half) / 2)) : s === 'l' ? 0 : W - half;
-      let y = 0;
-      for (const id of sides[s]) {
-        const w = document.getElementById(id);
-        w.style.setProperty('--sx-x', x + 'px'); w.style.setProperty('--sx-y', y + 'px');
-        y += w.offsetHeight;
-      }
-      under = Math.max(under, y);
+    let yL = 0, yR = 0, dirty = false;
+    const spots = [];
+    for (const id of ids) {
+      const h = hOf(id, H);
+      if (BIG.includes(id) && L.wide[id]) { const y = Math.max(yL, yR); spots.push({ id, s: 'f', y }); yL = yR = y + h; continue; }
+      if (BIG.includes(id) && !L.side[id]) { L.side[id] = yL <= yR ? 'l' : 'r'; dirty = true; }   // (the first time: the shorter half; then it stays)
+      const s = sideOf(id), y = s === 'l' ? yL : yR;
+      spots.push({ id, s, y });
+      if (s === 'l') yL += h; else yR += h;
     }
-    // the library: a whole screen, under the whole stack (android.css); opening it scrolls down to it,
-    // closing it (Now Playing, Back, x) scrolls back up to the player
-    const root = document.documentElement;
-    root.style.setProperty('--sx-lib-y', under + 'px'); root.style.setProperty('--sx-H', H + 'px');
-    const lib = document.getElementById('w-lib'), open = !!lib && !lib.classList.contains('hidden');
-    root.classList.toggle('sx-lib-beside', open && big);   // (another big window (Now Playing...) opens beside the library, not over it)
-    const desk = $('#desktop');
-    if (open !== libOpen) { libOpen = open; desk?.scrollTo?.({ top: open ? under : 0, behavior: 'smooth' }); }
-    // a window opening (or closing) above moves the library: if it's the library you're looking at, the view
-    // stays with it; if you're looking at the stack, the new window just slots in and the library moves down
-    else if (open && under !== libAt && desk && Math.abs((desk.scrollTop || 0) - libAt) < 8) desk.scrollTo?.({ top: under });
-    libAt = under;
+    if (dirty) save();
+    // (one stack, no full-width window: where it was put, L.alone: the middle at first)
+    const both = spots.some(p => p.s === 'f') || (spots.some(p => p.s === 'l') && spots.some(p => p.s === 'r'));
+    const mid = L.alone === 'l' ? 0 : L.alone === 'r' ? W - half : Math.round((W - half) / 2);
+    for (const { id, s, y } of spots) {
+      const w = el(id), x = s === 'f' ? 0 : both ? (s === 'l' ? 0 : W - half) : mid;
+      w.style.setProperty('--sx-x', x + 'px'); w.style.setProperty('--sx-y', y + 'px');
+    }
   }
   // ---- grab bars (height)
   function grips() {
     for (const [id, [sel, min]] of Object.entries(GROW)) {
-      const w = document.getElementById(id); if (!w || w.querySelector('.sx-grip')) continue;
+      const w = el(id); if (!w || w.querySelector('.sx-grip')) continue;
       const g = document.createElement('div'); g.className = 'sx-grip'; g.title = 'Drag to make it taller or shorter';
       w.appendChild(g);
       g.addEventListener('pointerdown', e => {
         e.preventDefault(); e.stopPropagation(); g.setPointerCapture(e.pointerId);
-        const el = $(sel), z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1;
-        const y0 = e.clientY, h0 = el.offsetHeight;
-        const mv = ev => { L.heights[id] = Math.max(min, Math.round(h0 + (ev.clientY - y0) / z)); el.style.height = L.heights[id] + 'px'; fit(); };
+        const e1 = $(sel), z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1;
+        const y0 = e.clientY, h0 = e1.offsetHeight;
+        const mv = ev => { L.heights[id] = Math.max(min, Math.round(h0 + (ev.clientY - y0) / z)); e1.style.height = L.heights[id] + 'px'; fit(); };
+        const up = () => { g.removeEventListener('pointermove', mv); save(); fit(); dispatchEvent(new Event('resize')); };
+        g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up, { once: true }); g.addEventListener('pointercancel', up, { once: true });
+      });
+    }
+    // the panels: a bar under each (the skin's title bar is a picture: no room there for a finger): the handle
+    // sets the height (in screen pixels), a button the width, half the screen or the whole of it (landscape)
+    for (const id of BIG) {
+      const w = el(id); if (!w || w.querySelector('.sx-grip')) continue;
+      const g = document.createElement('div'); g.classList.add('sx-grip', 'sx-bar'); g.title = 'Drag to make it taller or shorter';
+      const b = document.createElement('span'); b.classList.add('sx-full'); b.textContent = '\u21D4'; b.title = 'Half or the whole width';
+      b.addEventListener('pointerdown', e => e.stopPropagation());
+      b.addEventListener('click', e => { e.stopPropagation(); L.wide[id] = !L.wide[id]; save(); fit(); });
+      g.appendChild(b); w.appendChild(g);
+      g.addEventListener('pointerdown', e => {
+        e.preventDefault(); e.stopPropagation(); g.setPointerCapture(e.pointerId);
+        const y0 = e.clientY, h0 = w.offsetHeight;
+        const mv = ev => { L.heights[id] = Math.max(MIN_BIG, Math.round(h0 + ev.clientY - y0)); fit(); };
         const up = () => { g.removeEventListener('pointermove', mv); save(); fit(); dispatchEvent(new Event('resize')); };
         g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up, { once: true }); g.addEventListener('pointercancel', up, { once: true });
       });
@@ -162,8 +197,8 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
   // then dragged up or down in its stack, or (landscape) across
   function reorder() {
     addEventListener('pointerdown', e => {
-      const title = e.target.closest('.win.classic .title'); if (!title || e.target.closest('.tbtn')) return;
-      const w = title.closest('.win'); if (!STACK.includes(w.id)) return;
+      const title = e.target.closest('.win .title'); if (!title || e.target.closest('.tbtn')) return;
+      const w = title.closest('.win'); if (!ALL.includes(w.id)) return;
       const two = wide(), x0 = e.clientX, y0 = e.clientY; let moving = false;
       const done = () => { clearTimeout(hold); removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); };
       const hold = setTimeout(() => { moving = true; navigator.vibrate?.(20); w.classList.add('sx-moving'); }, 400);
@@ -178,7 +213,7 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
         w.classList.remove('sx-moving'); w.style.transform = '';
         // landscape, the only window open: it goes where it's let go (the left, middle or right
         // third), and stays there (were it only moved to a half, one stack is put in the middle)
-        if (two && !L.order.some(id => id !== w.id && shown(id))) {
+        if (two && !L.order.some(id => id !== w.id && stacked(id))) {
           const f = ev.clientX / innerWidth;
           L.alone = f < 1 / 3 ? 'l' : f > 2 / 3 ? 'r' : 'm';
           L.side[w.id] = L.alone === 'r' ? 'r' : 'l';
@@ -189,7 +224,7 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
         const side = two ? (ev.clientX < innerWidth / 2 ? 'l' : 'r') : sideOf(w.id);
         if (two) L.side[w.id] = side;
         // its new place: before the first window (on that half) whose middle is below the finger
-        const y = ev.clientY, list = L.order.filter(id => id !== w.id && shown(id) && (!two || sideOf(id) === side)).map(id => document.getElementById(id));
+        const y = ev.clientY, list = L.order.filter(id => id !== w.id && shown(id) && (!two || sideOf(id) === side)).map(id => el(id));
         const before = list.find(o => { const r = o.getBoundingClientRect(); return y < r.top + r.height / 2; });
         const rest = L.order.filter(id => id !== w.id);
         const at = before ? rest.indexOf(before.id) : rest.length;
@@ -208,15 +243,35 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
       try { showWin('eq', true); showWin('pl', true); showWin('lib', false); } catch (e) { sxWarn('first start\'s windows', e); }
     }
     first = false;
-    grips(); fit();
+    grips(); pixelTitles(); fit();
+  }
+  // the classic windows' titles are drawn in the page's own pixel font (setPx); the panels' are plain text: the same font for them
+  // (not the artist's: its title is the artist's name, set as text elsewhere)
+  function pixelTitles() {
+    if (typeof setPx !== 'function') return;
+    for (const id of BIG) {
+      const t = el(id)?.querySelector?.('.title .tname'); if (!t || id === 'w-art' || t.dataset.txt) continue;
+      setPx(t, typeof tr === 'function' ? tr(t.textContent) : t.textContent);
+    }
   }
   addEventListener('load', () => { setTimeout(start, 300); setTimeout(fit, 1500); reorder(); });
   addEventListener('resize', () => requestAnimationFrame(fit));
-  // windows opening and closing change what's left for the playlist
+  // windows opening and closing change what's left for the playlist, and where the others are
   addEventListener('load', () => {
     const mo = new MutationObserver(() => requestAnimationFrame(fit));
     document.querySelectorAll('.win').forEach(w => mo.observe(w, { attributes: true, attributeFilter: ['class'] }));
+    // a window asked for that's already open (Add, Eject...): the page goes to it
+    if (typeof window.showWin === 'function') {
+      const open = window.showWin;
+      window.showWin = function (k, on) { const id = 'w-' + k, was = shown(id); const r = open.apply(this, arguments); if (on && was && ALL.includes(id)) reveal(id); return r; };
+    }
   });
+  // Eject: the library, scrolled to (opened first if it's closed); it doesn't close it
+  addEventListener('click', e => {
+    if (!e.target.closest?.('#b-eject')) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    if (typeof showWin === 'function') showWin('lib', true);
+  }, true);
   window.sxFit = fit;
   window.sxLayoutReset = () => { localStorage.removeItem(KEY); location.reload(); };
 })();

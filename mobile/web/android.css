@@ -8,11 +8,14 @@ html.android body { touch-action: manipulation; -webkit-tap-highlight-color: tra
 html.android #desktop { position: relative; display: flex; flex-direction: column; height: 100%; overflow-x: hidden; overflow-y: auto; }
 html.android .win.classic { position: relative !important; left: 0 !important; top: 0 !important; flex: none; margin: 0 auto; }
 /* (the windows' order in the stack: android.js, which keeps the one you choose) */
-/* the big ones (library, lyrics, MilkDrop...) fill the screen under the player, which stays */
-html.android .win.lib {
-  position: fixed !important; left: 0 !important; top: var(--sx-top, 0px) !important;
-  width: 100vw !important; height: calc(100% - var(--sx-top, 0px)) !important; max-width: none !important;
+/* the big ones (library, Now Playing, Artist, MilkDrop...) are in the stack too (android.js): a column wide,
+   a height of their own (--sx-w, --sx-h) */
+html.android #desktop > .win.lib:not(.md-full) {
+  position: relative !important; left: 0 !important; top: 0 !important; flex: none;
+  width: var(--sx-w, 100%) !important; height: var(--sx-h, 480px) !important; max-width: none !important; margin: 0 auto;
 }
+/* MilkDrop full screen is the one that isn't: it covers everything */
+html.android .win.lib.md-full { position: fixed !important; left: 0 !important; top: 0 !important; width: 100vw !important; height: 100% !important; max-width: none !important; z-index: 99990 !important; }
 /* nothing to drag or resize with a finger */
 html.android .rz, html.android .plgrip { display: none !important; }
 /* a long-press opens Soranix's menu, not the browser's text selection */
@@ -47,17 +50,14 @@ html.android #tree .node.grp:has(+ .node[data-id="lf:add-dl"]) { display: none !
 html.android.sx-wide #desktop { display: block; }
 html.android.sx-wide #desktop > .win.classic { position: absolute !important; left: var(--sx-x, 0px) !important; top: var(--sx-y, 0px) !important; margin: 0; }
 html.android.sx-wide #w-pl .zoom { zoom: var(--pz, var(--z)); }
-html.android.sx-wide .win.lib { left: var(--sx-left) !important; width: calc(100vw - var(--sx-left)) !important; top: 0 !important; height: 100% !important; }
-/* (the library is the exception: the whole screen, under the whole stack; opening it scrolls down to it,
-   Now Playing, Back or x scroll back up to the player. android.js sets where: --sx-lib-y, --sx-H) */
-html.android.sx-wide #w-lib { position: absolute !important; left: 0 !important; top: var(--sx-lib-y, 0px) !important; width: 100% !important; height: var(--sx-H, 100%) !important; }
+html.android.sx-wide #desktop > .win.lib:not(.md-full) { position: absolute !important; left: var(--sx-x, 0px) !important; top: var(--sx-y, 0px) !important; margin: 0; }
 /* the grab bar under Up Next, the visualizer and the queue: drag it to set their height */
 html.android .sx-grip { height: 16px; margin-top: -4px; touch-action: none; position: relative; }
 html.android .sx-grip::after { content: ''; position: absolute; left: 50%; top: 6px; width: 48px; height: 4px; margin-left: -24px; border-radius: 2px; background: #ffffff38; }
 html.android .win.hidden .sx-grip { display: none; }
 /* a window being moved in the stack (its title bar dragged): it follows the finger */
 html.android .win.sx-moving { z-index: 60 !important; opacity: .85; box-shadow: 0 6px 18px #000a; }
-html.android .win.classic .title { touch-action: none; }
+html.android .win .title { touch-action: none; }
 /* the logo's service switch: one long row of 8 services was far wider than the screen (Spotify,
    the first, was off its left edge): here two rows of four, as wide as the player, and the
    service playing now lit up in place of the sliding knob (which only works in one row) */
@@ -90,7 +90,18 @@ html.android #w-lib .tree .node.grp { padding-left: 8px; }
 /* (the page counts a heading as a level: stations under 'Stations (55)' are --lvl 1 but sit where any item under a heading does) */
 html.android #w-lib .tree .node:not(.grp) { padding-left: calc(24px + max(0px, (var(--lvl, 0) - 1) * 16px)); }
 
-/* the library open and another big window (Now Playing, Artist...) opening: it goes beside the library, on the same
-   screen under the stack, the library taking the left half (not over it, cutting it off) */
-html.android.sx-wide.sx-lib-beside #w-lib { width: var(--sx-left) !important; }
-html.android.sx-wide.sx-lib-beside .win.lib:not(#w-lib):not(.md-full) { position: absolute !important; top: var(--sx-lib-y, 0px) !important; height: var(--sx-H, 100%) !important; }
+/* a panel's bar under it (android.js): the handle sets its height, the button its width (half or the whole; landscape only:
+   in portrait it's a column wide). Not in the title bar: the skin's title bar is a picture of a fixed size */
+html.android .win.lib > .sx-bar { flex: none; height: 40px; margin: 0; display: flex; align-items: center; justify-content: flex-end; background: #0003; }
+html.android .win.lib > .sx-bar::after { top: 18px; }
+html.android .win.lib > .sx-bar .sx-full { position: relative; z-index: 1; box-sizing: border-box; width: 64px; height: 32px; margin-right: 8px; border: 1px solid #7a7d96; border-radius: 4px;
+  background: #2c2e4a; color: #d8dae8; font: bold 20px/30px sans-serif; text-align: center; }
+html.android:not(.sx-wide) .win .sx-full { display: none; }
+/* every window's title bar the same: 14 px x --z tall, its pixel-font letters 5 x --z (the page's setPx: android.js gives the panels the
+   same), centred. The classic ones are 14 px (main, equalizer, playlist: the skin's pictures) or, the generic ones (up next, queue,
+   visualizer), 20: those scaled to 14; the panels' 20 px scaled to 14 x --z. The skin pads a title more on the left (its icon) than the
+   right: evened out, measured on the tablet (the text's middle within a third of a pixel of the window's) */
+html.android body.skinned.sk-gen .classic:is(#w-eq, #w-qu, #w-vz) .title { zoom: .7; padding-left: 22px !important; padding-right: 23px !important; }
+html.android body.skinned.sk-gen .win.lib > .title { zoom: calc(var(--z, 1) * .7); padding-left: 24px !important; padding-right: 23px !important; }
+html.android .win.lib > .title { zoom: calc(var(--z, 1) * .7); }
+html.android body.skinned.sk-gen .classic:is(#w-eq, #w-qu, #w-vz) .title .pxs, html.android .win.lib > .title .pxs { zoom: 1.4286; }

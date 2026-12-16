@@ -10,7 +10,7 @@ function el(id, { h = 0, hidden = false, cls = '' } = {}) {
   if (hidden) classes.add('hidden');
   const props = {};
   const win = {
-    id, offsetHeight: h, dataset: {},
+    id, offsetHeight: h, offsetTop: 0, dataset: {},
     querySelector: () => null, appendChild() {}, matches: () => true,
     getBoundingClientRect: () => ({ top: parseInt(props['--sx-y'] || '0', 10), height: h }),
     classList: { contains: c => classes.has(c), add: c => classes.add(c), remove: c => classes.delete(c), toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)) },
@@ -18,7 +18,7 @@ function el(id, { h = 0, hidden = false, cls = '' } = {}) {
     props,
   };
   // its title bar, to hold and drag (android.js: reorder)
-  win.title = { closest: sel => (sel === '.win.classic .title' ? win.title : sel === '.win' ? win : null) };
+  win.title = { closest: sel => (sel === '.win .title' ? win.title : sel === '.win' ? win : null) };
   return win;
 }
 
@@ -36,7 +36,7 @@ function layoutPage(wins, { W = 1333, H = 755, layout } = {}) {
       getElementById: id => byId[id] || null,
       querySelector: s => (s.startsWith('#') && !s.includes(' ') ? byId[s.slice(1)] || null : null),
       querySelectorAll: s => (s === '.win.lib' ? wins.filter(w => w.classList.contains('lib')) : []),
-      createElement: () => ({ addEventListener() {} }),
+      createElement: () => ({ addEventListener() {}, appendChild() {}, classList: { add() {} }, style: {} }),
     },
   } });
   if (layout) p.window.localStorage.setItem('sx-layout', JSON.stringify(layout));
@@ -51,7 +51,7 @@ function layoutPage(wins, { W = 1333, H = 755, layout } = {}) {
     p.fire('pointermove', { clientX: x, clientY: y, pointerType: 'touch' });
     p.fire('pointerup', { clientX: x, clientY: y, pointerType: 'touch' });
   };
-  return { fit: () => p.window.sxFit(), at, byId, drag, rootProps, rootClasses, scrolls, layout: () => JSON.parse(p.window.localStorage.getItem('sx-layout') || '{}') };
+  return { fit: () => p.window.sxFit(), at, props: id => byId[id].props, byId, drag, rootProps, rootClasses, scrolls, layout: () => JSON.parse(p.window.localStorage.getItem('sx-layout') || '{}') };
 }
 
 const HALF = Math.round(1333 / 2);
@@ -70,42 +70,6 @@ test('landscape: every window on one half: the stack sits in the middle', () => 
   l.fit();
   assert.deepEqual(l.at('w-main'), [MIDDLE, 0]);
   assert.deepEqual(l.at('w-vz'), [MIDDLE, 281]);
-});
-
-// The bug (seen on the tablet): one stack in the middle, then MilkDrop (or the library, lyrics...)
-// opens over the right half and covers half of it. The stack goes to the left half instead.
-test('landscape: a big window open (MilkDrop, library...): a one-half stack moves to the left half', () => {
-  const md = el('w-md', { cls: 'lib mdwin' });
-  const l = layoutPage([el('w-main', { h: 281 }), el('w-vz', { h: 298 }), el('w-pl', { hidden: true }), md]);
-  l.fit();
-  assert.deepEqual(l.at('w-main'), [0, 0]);
-  assert.deepEqual(l.at('w-vz'), [0, 281]);
-});
-
-test('landscape: the big window closed again: back to the middle', () => {
-  const md = el('w-md', { cls: 'lib mdwin' });
-  const l = layoutPage([el('w-main', { h: 281 }), el('w-pl', { hidden: true }), md]);
-  l.fit();
-  assert.deepEqual(l.at('w-main'), [0, 0]);
-  md.classList.add('hidden');
-  l.fit();
-  assert.deepEqual(l.at('w-main'), [MIDDLE, 0]);
-});
-
-test('landscape: a one-half stack the user put on the right also moves left for a big window', () => {
-  const lib = el('w-lyr', { cls: 'lib' });
-  const l = layoutPage([el('w-main', { h: 281 }), el('w-pl', { h: 300 }), lib], { layout: { side: { 'w-main': 'r' } } });
-  l.fit();
-  assert.deepEqual(l.at('w-main'), [0, 0], 'not under the library');
-  assert.deepEqual(l.at('w-pl'), [0, 281]);
-});
-
-test('landscape: both halves in use: a big window changes nothing (it covers the right half, as before)', () => {
-  const lib = el('w-lyr', { cls: 'lib' });
-  const l = layoutPage([el('w-main', { h: 281 }), el('w-pl', { h: 400 }), lib]);
-  l.fit();
-  assert.deepEqual(l.at('w-main'), [0, 0]);
-  assert.deepEqual(l.at('w-pl'), [1333 - HALF, 0]);
 });
 
 test('landscape: windows in the order kept (sx-layout)', () => {
@@ -156,67 +120,96 @@ test('where a lone window was put is kept (sx-layout)', async () => {
   assert.deepEqual(again.at('w-main'), [1333 - HALF, 0]);
 });
 
-test('a lone window on the right goes left while a big window covers the right half', async () => {
-  const md = el('w-md', { cls: 'lib mdwin', hidden: true });
-  const l = layoutPage([el('w-main', { h: 281 }), el('w-pl', { hidden: true }), md]);
+// ---------------------------------------------------------------- every window in the stack (Winamp's way)
+
+const jl = x => JSON.stringify(x);
+
+test('a window opening goes to the shorter half, at the end, and stays there', () => {
+  const lib = el('w-lib', { cls: 'lib', hidden: true });
+  const l = layoutPage([el('w-main', { h: 281 }), el('w-eq', { h: 200 }), el('w-pl', { h: 400 }), lib]);
+  l.fit();   // (the left half 481 tall, the right 400)
+  lib.classList.remove('hidden');
   l.fit();
-  await l.drag('w-main', 1200, 100);
-  md.classList.remove('hidden');
+  assert.deepEqual(l.at('w-lib'), [1333 - HALF, 400], 'under the playlist: the shorter half');
+  assert.equal(l.layout().side['w-lib'], 'r', 'and kept');
+  assert.equal(l.props('w-lib')['--sx-h'], '755px', 'a screen tall to begin with');
+  assert.equal(l.props('w-lib')['--sx-w'], HALF + 'px', 'half the width');
+});
+
+test('a window made full width: it starts under both halves, and the halves start again under it', () => {
+  const l = layoutPage([el('w-main', { h: 281 }), el('w-eq', { h: 200 }), el('w-lib', { cls: 'lib' }), el('w-pl', { h: 400 })],
+    { layout: { order: ['w-main', 'w-eq', 'w-lib', 'w-pl'], wide: { 'w-lib': true } } });
   l.fit();
   assert.deepEqual(l.at('w-main'), [0, 0]);
+  assert.deepEqual(l.at('w-lib'), [0, 481], 'under the taller half');
+  assert.equal(l.props('w-lib')['--sx-w'], '1333px', 'the whole width');
+  assert.deepEqual(l.at('w-pl'), [1333 - HALF, 481 + 755], 'the playlist after it starts under it');
 });
 
-// The library, in landscape: a whole screen under the whole stack. You scroll down to it.
-test('landscape: the library sits under the whole stack, a screen tall; opening it scrolls down to it', () => {
-  const lib = el('w-lib', { cls: 'lib', hidden: true });
-  const l = layoutPage([el('w-main', { h: 281 }), el('w-eq', { h: 200 }), el('w-pl', { h: 755 }), lib]);
+test('a window\'s height is its own (the grab bar): the next goes to the half that\'s shorter', () => {
+  const l = layoutPage([el('w-main', { h: 281 }), el('w-eq', { h: 200 }), el('w-pl', { h: 400 }), el('w-lib', { cls: 'lib' }), el('w-lyr', { cls: 'lib' })],
+    { layout: { side: { 'w-lib': 'r' }, heights: { 'w-lib': 300 } } });
   l.fit();
-  assert.equal(l.rootProps['--sx-lib-y'], '755px', 'under the taller half (the playlist\'s)');
-  assert.equal(l.rootProps['--sx-H'], '755px', 'a whole screen tall');
-  assert.equal(l.scrolls.length, 0, 'closed: nothing scrolls');
+  assert.equal(l.props('w-lib')['--sx-h'], '300px');
+  assert.deepEqual(l.at('w-lib'), [1333 - HALF, 400]);
+  assert.deepEqual(l.at('w-lyr'), [0, 481], 'the left half (481) is shorter than the right (700)');
+});
+
+test('a window closing: the gap closes', () => {
+  const lib = el('w-lib', { cls: 'lib' });
+  const l = layoutPage([el('w-main', { h: 281 }), el('w-pl', { h: 400 }), lib, el('w-lyr', { cls: 'lib' })],
+    { layout: { side: { 'w-lib': 'r', 'w-lyr': 'r' }, heights: { 'w-lib': 300 } } });
+  l.fit();
+  assert.deepEqual(l.at('w-lyr'), [1333 - HALF, 700]);
+  lib.classList.add('hidden');
+  l.fit();
+  assert.deepEqual(l.at('w-lyr'), [1333 - HALF, 400]);
+});
+
+test('MilkDrop in full screen isn\'t in the stack; windowed, it is', () => {
+  const md = el('w-md', { cls: 'lib mdwin md-full' });
+  const l = layoutPage([el('w-main', { h: 281 }), el('w-pl', { hidden: true }), md]);
+  l.fit();
+  assert.deepEqual(l.at('w-main'), [MIDDLE, 0], 'full screen: the lone stack is where it was');
+  md.classList.remove('md-full');
+  l.fit();
+  assert.deepEqual(l.at('w-main'), [0, 0], 'windowed: a window of the stack, the two halves');
+});
+
+test('a window opening: the page scrolls to it; nothing scrolls at the start', () => {
+  const lib = el('w-lib', { cls: 'lib', hidden: true });
+  const l = layoutPage([el('w-main', { h: 281 }), el('w-eq', { h: 200 }), el('w-pl', { h: 400 }), lib]);
+  l.fit();
+  assert.equal(l.scrolls.length, 0);
   lib.classList.remove('hidden');
   l.fit();
-  assert.equal(JSON.stringify(l.scrolls), JSON.stringify([{ top: 755, behavior: 'smooth' }]), 'opened: down to it');
+  assert.equal(jl(l.scrolls), jl([{ top: 400, behavior: 'smooth' }]));
   l.fit();
   assert.equal(l.scrolls.length, 1, 'not again for the same state');
-  lib.classList.add('hidden');
-  l.fit();
-  assert.equal(JSON.stringify(l.scrolls[1]), JSON.stringify({ top: 0, behavior: 'smooth' }), 'closed: back up to the player');
 });
 
-test('landscape: the library open doesn\'t move the stack (it isn\'t over the right half)', () => {
-  const l = layoutPage([el('w-main', { h: 281 }), el('w-pl', { hidden: true }), el('w-lib', { cls: 'lib' })]);
-  l.fit();
-  assert.deepEqual(l.at('w-main'), [MIDDLE, 0]);
-});
-
-test('landscape: a window opened above the library: the view stays on the library if you were on it, else the stack slots it in', () => {
-  const lib = el('w-lib', { cls: 'lib', hidden: true }), qu = el('w-qu', { h: 342, hidden: true });
-  const l = layoutPage([el('w-main', { h: 281 }), el('w-eq', { h: 200 }), qu, el('w-pl', { h: 755 }), lib]);
-  l.fit();
-  lib.classList.remove('hidden');
-  l.fit();   // (scrolled down to the library: 755)
-  l.byId.desktop.scrollTop = 755;
-  qu.classList.remove('hidden');
-  l.fit();
-  assert.equal(l.rootProps['--sx-lib-y'], '823px', 'the library moved down: the left stack is now taller than the playlist');
-  assert.equal(l.byId.desktop.scrollTop, 823, 'and the view went with it');
-  // looking at the stack (the top) instead: the view stays put
-  l.byId.desktop.scrollTop = 0;
+test('the view stays on what it showed when a window above it closes', () => {
+  const qu = el('w-qu', { h: 342 });
+  const l = layoutPage([el('w-main', { h: 281 }), qu, el('w-eq', { h: 200 }), el('w-pl', { hidden: true })],
+    { layout: { order: ['w-main', 'w-qu', 'w-eq', 'w-pl'] } });
+  l.fit();   // eq is at 623
+  l.byId.desktop.scrollTop = 700;   // (looking at eq)
   qu.classList.add('hidden');
   l.fit();
-  assert.equal(l.byId.desktop.scrollTop, 0, 'not pulled down to the library');
+  assert.deepEqual(l.at('w-eq'), [MIDDLE, 281]);
+  assert.equal(l.byId.desktop.scrollTop, 358, 'eq is where it was in the view');
+  assert.equal(l.scrolls.length, 0, 'no jump');
 });
 
-test('landscape: Now Playing (a big window) opened with the library open goes beside it, not over it', () => {
-  const lib = el('w-lib', { cls: 'lib' }), lyr = el('w-lyr', { cls: 'lib', hidden: true });
-  const l = layoutPage([el('w-main', { h: 281 }), el('w-pl', { h: 755 }), lib, lyr]);
+test('portrait (a phone, a tablet upright): one column; a window opening scrolls the page to it', () => {
+  const lib = el('w-lib', { cls: 'lib', hidden: true });
+  const l = layoutPage([el('w-main', { h: 281 }), el('w-pl', { h: 400 }), lib], { W: 393, H: 852 });
   l.fit();
-  assert.equal(!!l.rootClasses['sx-lib-beside'], false, 'the library alone: the whole width');
-  lyr.classList.remove('hidden');
+  lib.classList.remove('hidden');
+  lib.offsetTop = 681;   // (the browser put it under the others)
   l.fit();
-  assert.equal(l.rootClasses['sx-lib-beside'], true, 'both: side by side');
-  lib.classList.add('hidden');
-  l.fit();
-  assert.equal(l.rootClasses['sx-lib-beside'], false, 'Now Playing alone: as always, over the right half beside the stack');
+  assert.equal(l.props('w-lib')['--sx-w'], '393px', 'the column\'s width');
+  assert.equal(l.props('w-lib')['--sx-h'], '852px', 'a screen tall');
+  assert.equal(jl(l.scrolls), jl([{ top: 681, behavior: 'smooth' }]));
+  assert.equal(l.props('w-main')['--sx-x'], undefined, 'no halves');
 });
