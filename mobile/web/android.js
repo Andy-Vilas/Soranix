@@ -260,23 +260,13 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
   const showPane = on => lm()?.classList.toggle('sx-pane', on);
   window.sxLibPane = showPane;
   // Room for both (a tablet, a phone on its side): the desktop's layout, the sections on the left and
-  // what's in them on the right. A button in the search bar goes back to one at a time.
-  const SPLIT_MIN = 600, SPLIT_KEY = 'sx-lib-split';
-  const layout = () => {
-    const m = lm(); if (!m) return;
-    const wide = (m.clientWidth || 0) >= SPLIT_MIN, on = wide && localStorage.getItem(SPLIT_KEY) !== '0';
-    m.classList.toggle('sx-split', on);
-    const b = document.querySelector('#sx-split');
-    if (b) { b.style.display = wide ? '' : 'none'; b.textContent = on ? '\u25A4' : '\u25A5'; b.title = on ? 'Sections one at a time' : 'Sections and their contents side by side'; }
-  };
+  // what's in them on the right. Narrower: one at a time (a section opens full-width).
+  const SPLIT_MIN = 600;
+  const layout = () => { const m = lm(); if (m) m.classList.toggle('sx-split', (m.clientWidth || 0) >= SPLIT_MIN); };
   addEventListener('load', () => {
-    const bar = document.querySelector('#libmain .treecol');   // (not the search bar: the contents are hidden when it's one at a time)
-    if (bar) {
-      const b = document.createElement('button');
-      b.id = 'sx-split'; b.classList.add('btn', 'sm'); b.setAttribute('aria-label', 'Library layout');
-      b.addEventListener('click', () => { localStorage.setItem(SPLIT_KEY, lm().classList.contains('sx-split') ? '0' : '1'); layout(); });
-      bar.append(b);
-    }
+    // Play / Enqueue / More: one bar across the bottom of the library (under both), not the corner of the right side
+    const body = document.querySelector('#w-lib .lib-body'), foot = document.querySelector('#w-lib .libfoot');
+    if (body && foot) body.appendChild(foot);
     layout();
     addEventListener('resize', layout);
     if (typeof ResizeObserver === 'function' && lm()) new ResizeObserver(layout).observe(lm());

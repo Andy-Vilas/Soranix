@@ -26,9 +26,8 @@ html.android .libmain .treecol { width: 100% !important; flex: 1 1 auto !importa
 html.android .libmain .pane { display: none !important; }
 html.android .libmain.sx-pane:not(.sx-split) .treecol { display: none !important; }
 html.android .libmain.sx-pane:not(.sx-split) .pane { display: flex !important; width: 100% !important; }
-html.android #sx-split { flex: none; margin: 6px 4px 4px; align-self: flex-start; }
 /* room for both (android.js): the desktop's layout, the sections left, their contents right */
-html.android .libmain.sx-split .treecol { width: 240px !important; flex: none !important; }
+html.android .libmain.sx-split .treecol { width: 260px !important; flex: none !important; }
 html.android .libmain.sx-split .pane { display: flex !important; flex: 1 1 auto; min-width: 0; }
 html.android #tree .node { min-height: 40px; display: flex; align-items: center; }
 /* MilkDrop full screen (double-tap it; double-tap again or Back to leave): over everything */
@@ -49,6 +48,8 @@ html.android.sx-wide #desktop { display: block; }
 html.android.sx-wide #desktop > .win.classic { position: absolute !important; left: var(--sx-x, 0px) !important; top: var(--sx-y, 0px) !important; margin: 0; }
 html.android.sx-wide #w-pl .zoom { zoom: var(--pz, var(--z)); }
 html.android.sx-wide .win.lib { left: var(--sx-left) !important; width: calc(100vw - var(--sx-left)) !important; top: 0 !important; height: 100% !important; }
+/* (the library is the exception: room to browse, the whole screen; Back or Now Playing returns to the player) */
+html.android.sx-wide #w-lib { left: 0 !important; width: 100vw !important; }
 /* the grab bar under Up Next, the visualizer and the queue: drag it to set their height */
 html.android .sx-grip { height: 16px; margin-top: -4px; touch-action: none; position: relative; }
 html.android .sx-grip::after { content: ''; position: absolute; left: 50%; top: 6px; width: 48px; height: 4px; margin-left: -24px; border-radius: 2px; background: #ffffff38; }
@@ -69,3 +70,21 @@ html.android .svc-toggle.on-rb span[data-s=rb], html.android .svc-toggle.on-pd s
 /* the sliders (volume, balance, position, the equalizer's): a finger dragging one moves the slider,
    never the page under it */
 html.android #vol, html.android #bal, html.android #seek, html.android #mvol, html.android #mseek, html.android #eqz-body .vs { touch-action: none; }
+
+/* the library, for fingers: Play / Enqueue / More one bar across the bottom, at the left; bigger buttons,
+   rows and tabs (a tap on a row plays it: it has to be easy to hit the right one) */
+html.android #w-lib .lib-body { flex-direction: column; }
+html.android #w-lib .lib-body > .libfoot { flex: none; gap: 8px; padding-top: 4px; }
+html.android #w-lib .libfoot .btn { min-height: 44px; min-width: 88px; padding: 0 16px; font-size: 15px; }
+html.android #w-lib .libstatus { font-size: 13px; }
+html.android #w-lib .libmain:not(.sx-pane):not(.sx-split) ~ .libfoot { display: none; }
+html.android #w-lib .searchbar .btn, html.android #w-lib .searchbar input { min-height: 40px; font-size: 14px; }
+html.android #w-lib .searchbar .btn { min-width: 40px; }
+html.android #w-lib .tabs .btn, html.android #w-lib .viewhead .btn { min-height: 36px; font-size: 13px; }
+html.android #w-lib .grid td { height: 40px; }
+html.android #w-lib .tree { font-size: 14px; }
+/* the sections' indents: a heading flush left, what's under it indented, each level a step deeper
+   (the page's own indent has headings and their items at the same edge, so nothing reads as inside) */
+html.android #w-lib .tree .node.grp { padding-left: 8px; }
+/* (the page counts a heading as a level: stations under 'Stations (55)' are --lvl 1 but sit where any item under a heading does) */
+html.android #w-lib .tree .node:not(.grp) { padding-left: calc(24px + max(0px, (var(--lvl, 0) - 1) * 16px)); }
