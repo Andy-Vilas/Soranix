@@ -11,15 +11,28 @@ function apiReady() {
   if (typeof spfOn === 'function' && spfOn()) return !!S.deviceId;
   return !!(LS.get('token') && S.deviceId);
 }
-function apiStatus() {
-  const t = S.track, cover = (t?.album?.images || []).find(i => i?.url)?.url;
+async function apiStatus() {
+  const t = S.track;
+  const row = t ? (S.now?.find?.(x => x.id === t.id) || QU?.items?.find?.(x => x.id === t.id) || t) : null;
+  const svc = t ? svcOfRow(t) : curRow();
+  const cover = t ? ((t.album?.images || []).reduce((m, i) => (!m || (i.width || 0) > (m.width || 0) ? i : m), null)?.url || row?.imgLarge || row?.img || '') : '';
+  let link = '';
+  if (t && typeof songLinkOf === 'function') {
+    link = await songLinkOf({ ...row, uri: t.uri, id: t.id }).catch(() => '');
+  }
+  const type = !t ? '' : svc === 'yt'
+    ? ({ OMV: 'Music video', UGC: 'Video', ATV: 'Song' }[String(row?.mvt || '').replace('MUSIC_VIDEO_TYPE_', '')] || 'Song')
+    : (svc === 'rb' || svc === 'ti' ? 'Live radio' : 'Song');
   return {
     version: APP_VERSION,
     ready: apiReady(),
     state: !t || S.stopped ? 'stopped' : S.paused ? 'paused' : 'playing',
-    service: ROW_SVC[t ? svcOfRow(t) : curRow()],
+    service: ROW_SVC[svc],
     track: t ? {
-      uri: t.uri, title: t.name, artists: (t.artists || []).map(a => a.name), album: t.album?.name || '',
+      uri: t.uri, title: t.name, artists: (t.artists || []).map(a => a.name),
+      album: (typeof row?.album === 'string' ? row.album : row?.album?.name) || t.album?.name || '',
+      type,
+      link: link || null,
       cover: cover ? new URL(cover, location.href).href : null,
     } : null,
     position_ms: t ? Math.max(0, Math.round(curPos())) : 0,
@@ -30,7 +43,7 @@ function apiStatus() {
   };
 }
 async function apiCommand(command, value) {
-  if (command === 'status') return { status: apiStatus() };
+  if (command === 'status') return { status: await apiStatus() };
   if (command === 'volume') { setVol(value); return {}; }
   if (!apiReady()) return { error: 'player_not_ready' };
   S.activeAt = Date.now();

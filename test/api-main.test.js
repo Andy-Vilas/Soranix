@@ -214,3 +214,29 @@ test('seek, shuffle and repeat: validation and forwarding', async t => {
   assert.equal((await call(srv, 'POST', '/api/v1/repeat', { body: JSON.stringify({ repeat: 'invalid' }) })).status, 400);
   assert.deepEqual(asked, [['seek', 12000], ['shuffle', true], ['repeat', 'all']]);
 });
+
+test('cover: returns 404 when no cover, proxies image bytes when available', async t => {
+  const imgBytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const imgSrv = http.createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'image/png' });
+    res.end(imgBytes);
+  });
+  await new Promise(r => imgSrv.listen(0, '127.0.0.1', r));
+  t.after(() => imgSrv.close());
+
+  let cover = null;
+  const { srv } = await server(t, () => ({ status: { track: cover ? { cover } : null } }));
+  assert.equal((await call(srv, 'GET', '/api/v1/cover')).status, 404);
+
+  cover = `http://127.0.0.1:${imgSrv.address().port}/art.png`;
+  const res = await new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port: srv.address().port, path: '/api/v1/cover', headers: { Authorization: `Bearer ${TOKEN}` } }, r => {
+      const chunks = []; r.on('data', d => chunks.push(d));
+      r.on('end', () => resolve({ status: r.statusCode, type: r.headers['content-type'], body: Buffer.concat(chunks) }));
+    });
+    req.on('error', reject); req.end();
+  });
+  assert.equal(res.status, 200);
+  assert.equal(res.type, 'image/png');
+  assert.deepEqual(res.body, imgBytes);
+});

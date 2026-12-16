@@ -81,9 +81,23 @@ async function route(req, { token, port, ask, version, lan = false }) {
     return mcp.answer(msg, req.headers, { ask, buttons: COMMANDS, version });
   }
   const name = /^\/api\/v1\/([a-z]+)$/.exec(url)?.[1];
-  const method = name === 'status' ? 'GET' : VALUE_COMMANDS.includes(name) || COMMANDS.includes(name) ? 'POST' : null;
+  const method = name === 'status' || name === 'cover' ? 'GET' : VALUE_COMMANDS.includes(name) || COMMANDS.includes(name) ? 'POST' : null;
   if (!method) throw new ApiError(404, 'not_found');
   if (req.method !== method) throw new ApiError(405, 'method_not_allowed', { Allow: method });
+
+  if (name === 'cover') {
+    const answer = await ask('status');
+    if (answer?.error) throw new ApiError(STATUS[answer.error] || 500, answer.error);
+    const coverUrl = answer.status?.track?.cover;
+    if (!coverUrl || !/^https?:\/\//i.test(coverUrl)) throw new ApiError(404, 'no_cover');
+    let r;
+    try { r = await fetch(coverUrl, { signal: AbortSignal.timeout(8000) }); }
+    catch { throw new ApiError(502, 'cover_fetch_failed'); }
+    if (!r.ok) throw new ApiError(404, 'no_cover');
+    const contentType = r.headers.get('content-type') || 'image/jpeg';
+    if (!/^image\//i.test(contentType)) throw new ApiError(404, 'no_cover');
+    return { status: 200, raw: Buffer.from(await r.arrayBuffer()), contentType };
+  }
 
   let value;
   if (name === 'volume') {
@@ -110,7 +124,14 @@ function createApi({ token, ask, port = PORT, version = '', lan = false }) {
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
       res.end(body === undefined ? undefined : JSON.stringify(body));
     };
-    try { const r = await route(req, { token: token(), port: srv.address()?.port, ask, version, lan }); send(r.status, r.body); }
+    try {
+      const r = await route(req, { token: token(), port: srv.address()?.port, ask, version, lan });
+      if (r.raw !== undefined) {
+        res.writeHead(r.status, { 'Content-Type': r.contentType || 'application/octet-stream', 'Content-Length': r.raw.length, 'Cache-Control': 'no-store' });
+        return res.end(r.raw);
+      }
+      send(r.status, r.body);
+    }
     catch (e) {
       if (!(e instanceof ApiError)) console.error('[api]', e);
       if (!res.headersSent) send(e.status || 500, { error: e.code && e instanceof ApiError ? e.code : 'player_error' }, e.headers);
