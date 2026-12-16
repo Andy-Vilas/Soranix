@@ -492,9 +492,10 @@ body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title{height:14px;margin:0 -
 body.skinned.sk-gen .win.lib > .title{zoom:var(--z,1);image-rendering:pixelated;height:14px;margin:0 -3.4px 0 -4.4px;padding:0 15.27px 0 17.63px}
 body.skinned.sk-gen .win.lib > .title .tname,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname{height:14px;line-height:14px}
 /* the titles' letters: Tiny5 (vendor/tiny5.ttf, a pixel font, SIL OFL), its weight nearest Winamp's lettering (the page's own 3x5 pixel font
-   is thinner and narrower), 8.1 px = 6 rows tall; the page's own pixel-font svg (.pxs) is hidden here */
+   is thinner and narrower), 8.1 px = 6 rows tall, dimmed and softened as theirs are (their letters: grey 175,175,187 at the core, soft edges: .62 of the skin's text
+   colour over the bar, a blur of .2 px); the page's own pixel-font svg (.pxs) is hidden here */
 body.skinned.sk-gen .win.lib > .title .tname .pxs,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname .pxs{display:none}
-body.skinned.sk-gen .win.lib > .title .tname::after,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname::after{content:attr(data-txt);font:8.1px/1 SxTitle;display:inline-block;vertical-align:middle;position:relative}
+body.skinned.sk-gen .win.lib > .title .tname::after,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname::after{content:attr(data-txt);font:8.1px/1 SxTitle;display:inline-block;vertical-align:middle;position:relative;opacity:.62;filter:blur(.2px)}
 body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname::after{top:1.5px}
 body.skinned.sk-gen .win.lib > .title .tname::after{top:0}
 /* the playlist's title: the same 14 rows of its 20 */
