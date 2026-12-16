@@ -804,6 +804,7 @@ function ytTreeHead() {
 }
 function ytRenderTree() {
   const nodes = [
+    ...sxTreeNodes(),
     ['grp', 'Find music'],
     ...(YT.svc === 'sc' && YT.blocked ? [['scverify', 'Verify SoundCloud (bot check)']] : []),
     ['ytsearch', 'Search ' + W().name], ['ythome', 'Discover new music'],
@@ -811,8 +812,10 @@ function ytRenderTree() {
     // (TuneIn: no playlists or account, its directory to browse instead)
     ...(YT.svc === 'rb' ? [['ytliked', W().liked]]
       : YT.svc === 'ti' ? [['ytliked', W().liked], ...tiTreeNodes()]
-      : YT.signedIn ? [['ytliked', W().liked], ...(YT.svc === 'nd' ? ndTreeNodes() : YT.svc === 'px' ? pxTreeNodes() : []), ['grp', 'Playlists' + (YT.playlists.length ? ` (${YT.playlists.length})` : '')],
-        ...YT.playlists.filter(p => !(YT.svc === 'pd' && p.quickMix)).map(p => ['ytpl:' + p.id, p.name, 1])]
+      : YT.signedIn ? [['ytliked', W().liked], ...(YT.svc === 'nd' ? ndTreeNodes() : YT.svc === 'px' ? pxTreeNodes() : []),
+        // (Pandora: your stations, Shuffle above them; sorted as you chose, recently played first at first)
+        ...(YT.svc === 'pd' ? (st => [['grp', 'Stations' + (st.length ? ` (${st.length})` : '')], ...pdSorted(st, pdSortNow(), LS.get('pdPlayedAt', {})).map(p => ['ytpl:' + p.id, p.name, 1])])(YT.playlists.filter(p => !p.quickMix))
+          : [['grp', 'Playlists' + (YT.playlists.length ? ` (${YT.playlists.length})` : '')], ...YT.playlists.map(p => ['ytpl:' + p.id, p.name, 1])])]
       // (SoundCloud: its own sign-in refuses Soranix's built-in browser, so a token from your browser)
       : YT.svc === 'sc' ? [['scsignin', 'Sign in to SoundCloud'], ['scpaste', 'Sign in with authorized token']]
         : YT.svc === 'nd' ? [['ndlogin', 'Connect to your server']]
@@ -985,6 +988,8 @@ async function ytSearch(q, filter = YT.searchTab || 'all', push = true) {
 const HOME_WANT = ['Listen again', 'Music videos for you', 'Featured playlists for you', 'Albums for you', 'New releases', 'Mixed for you', 'Song mixes', 'Trending songs for you'];
 async function ytHome() {
   const view = { node: 'ythome', title: 'Discover new music', sub: 'Picked for you by ' + W().name, kind: 'cards', rows: [], loading: true };
+  // (Pandora: one button, the stations' order: the sidebar and the tiles follow it)
+  if (YT.svc === 'pd') view.sort = { label: pdSortLabel, next: () => pdSortSet(pdSortNext()) };
   setView(view);
   try {
     const shelves = await ytCached('home', YT_KEEP.list, () => ytCall('home'));
@@ -994,6 +999,8 @@ async function ytHome() {
     let list = YT.svc === 'ytm' ? HOME_WANT.map(w => shelves.find(s => match(s, w))).filter(Boolean) : shelves.slice(0, 10);
     if (!list.length) list = shelves.slice(0, 6);   // YouTube Music named them differently: its first ones
     // each section keeps what it has loaded; More adds the next part of the selected one
+    // (Pandora: your stations as the sidebar has them: Shuffle, then in the order you chose)
+    if (YT.svc === 'pd' && list[0]?.title === 'Your stations') list = [{ ...list[0], items: pdStationOrder(list[0].items) }, ...list.slice(1)];
     const st = list.map(s => ({ title: s.title, rows: s.items.map(ytItem).filter(Boolean), more: s.more, next: null, opened: false, busy: false, done: false }));
     const show = k => { view.tabKey = String(k); view.rows = st[k]?.rows || []; view.empty = 'Nothing here right now.'; };
     const cur = () => st[+view.tabKey];
@@ -1387,6 +1394,7 @@ function webContainerMenu(r) {
     { label: 'Play', fn: withSongs(t => playList(t, 0)) },
     { label: 'Add to queue', key: 'Q', fn: withSongs(t => addToQueue(t)) },
     { label: 'Add to Soranix playlist', key: 'E', fn: withSongs(t => { const n = plAdd(t, false); showMsg(`ADDED ${songs(n).toUpperCase()} TO PLAYLIST`); }) },
+    sxFavItem(sxItemOf(r)),
     r.type === 'artist' && { label: 'Artist info (Wikipedia)', fn: () => openWebArtist({ name: r.name, img: r.imgLarge || r.img, id: r.id }) },
     ...(YT.svc === 'nd' ? ndStarItems(r) : YT.svc === 'px' ? pxStarItems(r) : YT.svc === 'pd' ? pdStationItems(r) : scLikeItems(r)),
     window.desktop?.dl && r.type !== 'artist' && YT.svc !== 'pd' && YT.svc !== 'ti' && { label: 'Download...', fn: withSongs(t => downloadSongs(t, r.name)) },

@@ -82,6 +82,18 @@ test('Recent: newest first, the same thing moves up, where a list was kept', asy
   assert.equal(items[0].at, 1002000);
 });
 
+test('Recent: a list keeps its first songs\' covers (up to 4, each once), and so does the same favorite', async () => {
+  const p = player({ current: 'ytm' });
+  p.deps.ls.set('sxFavFilled', true);
+  await p.cmd('favorite', { svc: 'ytm', kind: 'liked', id: 'liked', name: 'Liked music' });
+  const rows = ['a', 'a', 'b', null, 'c', 'd', 'e'].map(c => (c ? { imgLarge: c + '.jpg' } : {}));
+  p.remote.noteFromView({ node: 'ytliked', title: 'Liked music' }, rows, 0);
+  same(p.deps.ls.get('sxRecent')[0].covers, ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg']);
+  same((await p.cmd('favorites')).items[0].covers, ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg']);
+  p.remote.recentAdd(station('rb', 's1', 'Jazz'));
+  assert.equal(p.deps.ls.get('sxRecent')[0].covers, undefined, 'a station: its own logo');
+});
+
 test('Recent: 30 kept, 12 shown', async () => {
   const p = player();
   for (let i = 0; i < 40; i++) { p.clock += 1; p.remote.recentAdd(station('rb', 's' + i, 'S' + i)); }
@@ -348,6 +360,25 @@ test('in the page: switched for the car, then played once the service is ready',
   await again.w.remoteResume();
   same(did, [['switch', 'ti']]);
   same(again.did, [['play', ['s9'], 0]]);
+});
+
+test('in the page: a switch from the library\'s Favorites comes back to Favorites, not the service\'s start page', async () => {
+  const opened = [];
+  const { w, did, store } = inPage({ L: undefined });
+  vm.runInContext("const L = { view: { node: 'sxfav' } };", w);   // (as app.js: a const, not on window)
+  assert.equal(w.L, undefined);
+  await w.remoteCommand('play_item', { item: { svc: 'ti', kind: 'station', id: 's9' } });
+  same(did, [['switch', 'ti']]);
+  const again = inPage({ YT: { on: true, svc: 'ti', ready: true }, openNode: id => opened.push(id) });
+  Object.assign(again.store, store);
+  await again.w.remoteResume();
+  same(opened, ['sxfav']);
+  await again.w.remoteResume();
+  same(opened, ['sxfav'], 'once');
+  // (from elsewhere, the car: the library left as the service opens it)
+  const car = inPage({ L: { view: { node: 'ythome' } } });
+  await car.w.remoteCommand('play_item', { item: { svc: 'ti', kind: 'station', id: 's9' } });
+  assert.equal(car.store.sxReturnTo, undefined);
 });
 
 test('in the page: storage that can\'t be read or written is no news', async () => {

@@ -123,3 +123,18 @@ test('Spotify sign-in: what the library window says for each problem', () => {
     assert.ok(source.includes(loginProblemText(k)), `"${k}" is in the strings to translate`);
   }
 });
+
+// (switching from Spotify to another service pauses Spotify first; with nothing loaded Spotify
+//  answers "no list was loaded", which was shown as a playback error during the switch)
+test('Spotify\'s "no list was loaded" (a pause with nothing loaded) is no error to show', () => {
+  const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const handler = /p\.addListener\('playback_error', \(\{ message \}\) => \{[\s\S]*?\n  \}\);/.exec(app)[0];
+  let shown = 0;
+  const p = { addListener: (ev, fn) => { if (ev === 'playback_error') p.fn = fn; }, pause: async () => {} };
+  new Function('p', 'showMsg', 'libStatus', 'console', `let errs = []; ${handler}`)(p, () => shown++, () => {}, { log() {} });
+  p.fn({ message: 'Cannot perform operation; no list was loaded.' });
+  p.fn({ message: 'Cannot perform operation; no list was loaded.' });
+  assert.equal(shown, 0, 'nothing shown, and not counted as a refusal');
+  p.fn({ message: 'Playback error' });
+  assert.equal(shown, 1, 'a real refusal is still shown');
+});

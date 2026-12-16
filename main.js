@@ -2648,7 +2648,7 @@ app.whenReady().then(async () => {
   // Radio Browser (radio-browser.info): its own file
   require('./radio-main').register(ipcMain, app, { onStream: allowRadioSound });
   // Pandora: its own file
-  require('./pandora-main').register(ipcMain, app);
+  require('./pandora-main').register(ipcMain, app, { onStream: allowRadioSound });   // (its songs: the equalizer's sound too)
   // TuneIn radio: its own file
   require('./tunein-main').register(ipcMain, app, { onStream: allowRadioSound });   // (its stations: the equalizer's sound too)
   ipcMain.handle('scapi', async (_e, fn, args) => {

@@ -16,15 +16,21 @@
   const keyOf = it => `${it.svc}:${it.kind}:${it.id}`;
   const valid = it => !!(it && serviceInfo(it.svc) && KINDS.includes(it.kind) && typeof it.id === 'string' && it.id);
   // (only what an item is: nothing else from wherever it came)
-  const clean = it => ({ key: keyOf(it), svc: it.svc, kind: it.kind, id: it.id, name: String(it.name || ''), sub: String(it.sub || ''), img: String(it.img || '') });
+  const clean = it => ({ key: keyOf(it), svc: it.svc, kind: it.kind, id: it.id, name: String(it.name || ''), sub: String(it.sub || ''), img: String(it.img || ''),
+    ...(Array.isArray(it.covers) && it.covers.length ? { covers: it.covers.filter(c => typeof c === 'string' && c).slice(0, 4) } : {}) });
+  // a list's look when it has no cover of its own: its first songs' covers (up to 4, each once)
+  const coversOf = rows => [...new Set((rows || []).map(r => r?.imgLarge || r?.img).filter(c => typeof c === 'string' && c))].slice(0, 4);
 
   function create(d) {
     const favs = () => d.ls.get(FAVS, []);
 
-    function recentAdd(item, index = null) {
+    function recentAdd(item, index = null, rows = null) {
       if (!valid(item)) return;
-      const it = { ...clean(item), at: d.now(), index: index == null ? null : index };
+      const covers = rows ? coversOf(rows) : [];
+      const it = { ...clean({ ...item, ...(covers.length ? { covers } : {}) }), at: d.now(), index: index == null ? null : index };
       d.ls.set(RECENT, [it, ...d.ls.get(RECENT, []).filter(x => x.key !== it.key)].slice(0, KEEP_RECENT));
+      // (the same list among the Favorites: its covers as they are now)
+      if (covers.length && favs().some(x => x.key === it.key)) d.ls.set(FAVS, favs().map(x => (x.key === it.key ? { ...x, covers } : x)));
     }
 
     // a list played from the library: what it was (a search or a mix isn't something to go back to)
@@ -36,8 +42,8 @@
       }
       const node = String(view?.node || ''), m = /^(?:yt)?pl:(.+)$/.exec(node);
       const base = { svc, name: view?.title, img: view?.img };
-      if (node === 'liked' || node === 'ytliked') recentAdd({ ...base, kind: 'liked', id: 'liked' }, i);
-      else if (m) recentAdd({ ...base, kind: 'playlist', id: m[1] }, i);
+      if (node === 'liked' || node === 'ytliked') recentAdd({ ...base, kind: 'liked', id: 'liked' }, i, tracks);
+      else if (m) recentAdd({ ...base, kind: 'playlist', id: m[1] }, i, tracks);
     }
 
     // the first time: each service's own liked list; a live radio's favourite stations themselves
@@ -82,7 +88,7 @@
       if (!rows?.length) return { error: 'nothing_to_play' };
       if (shuffle) { rows = d.shuffle(rows); start = 0; }
       await d.playRows(rows, start);
-      recentAdd(item, item.kind === 'station' ? null : start);
+      recentAdd(item, item.kind === 'station' ? null : start, item.kind === 'station' ? null : rows);
       return {};
     }
 
@@ -162,13 +168,25 @@
     ready: () => (YT.on ? !!YT.ready : !!(S.deviceId || (typeof spfOn === 'function' && spfOn()))),
     load: (svc, it) => (svc === 'spotify' ? spotifyRows(it) : webRows(svc, it)),
     playRows: (rows, i) => { playing = true; try { return playList(rows, i); } finally { playing = false; } },
-    switchTo: svc => switchService(svc),
+    // (a switch from the library's Favorites or Recent: back there once the other service is ready,
+    //  not on that service's start page)
+    switchTo: svc => {
+      const node = (typeof L === 'object' && L?.view?.node) || '';   // (app.js's own const, not on window)
+      if (/^sx(fav|recent)$/.test(node)) store.set('sxReturnTo', { node, at: Date.now() });
+      switchService(svc);
+    },
     queue: () => [...QU.items, ...S.now.slice(S.plCur + 1)].slice(0, 10).map(t => ({ name: t.name || '', artist: t.artist || '', img: t.imgLarge || t.img || '' })),
     stations: svc => webCall(svc, 'liked'),
     shuffle: shuffled,
   });
   root.SxRemote = remote;
   root.remoteCommand = (name, value) => remote.command(name, value);
-  root.remoteResume = () => remote.resume();
+  root.remoteResume = async () => {
+    await remote.resume();
+    const back = store.get('sxReturnTo', null);
+    if (!back) return;
+    store.del('sxReturnTo');
+    if (Date.now() - back.at < 60000 && typeof openNode === 'function') openNode(back.node);
+  };
   root.remoteNote = (tracks, i) => { if (!playing) remote.noteFromView(L.view, tracks, i); };
 })(typeof window !== 'undefined' ? window : globalThis);
