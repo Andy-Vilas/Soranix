@@ -31,7 +31,7 @@ function touchPage() {
   const $ = s => d.document.querySelector(s);
   const p = page({
     globals: {
-      document: d.document, MouseEvent: d.MouseEvent, Event: d.Event, MutationObserver: d.MutationObserver, getComputedStyle: d.getComputedStyle,
+      document: d.document, MouseEvent: d.MouseEvent, Event: d.Event, dispatchEvent: () => true, MutationObserver: d.MutationObserver, getComputedStyle: d.getComputedStyle,
       requestAnimationFrame: f => setTimeout(f, 0), innerWidth: 400, innerHeight: 800, Navigator, navigator: nav,
       showWin: (k, on) => { log.push(['showWin', k, on]); d.document.querySelector(`.win[data-win="${k}"]`)?.classList.toggle('hidden', !on); },
       closeMenus: () => { log.push(['closeMenus']); $('.menu').style.display = 'none'; },
@@ -253,15 +253,28 @@ test('library: Play / Enqueue / More are one bar under both sides', () => {
   assert.equal(t.$('#w-lib .lib-body').children.includes(t.$('#w-lib .libfoot')), true);
 });
 
-test('a panel\'s bar: a button for half or the whole width (kept)', async () => {
+test('a panel\'s corner (Winamp\'s own): up and down its height; in landscape right or left the whole width or half (kept)', async () => {
   const t = touchPage();
-  await wait(350);   // (the layout sets up its bars a moment after load)
-  const b = t.$('#w-lib .sx-full'), wideOf = () => JSON.parse(t.w.localStorage.getItem('sx-layout')).wide['w-lib'];
-  assert.ok(b, 'a button on the library\'s bar');
-  t.fire(b, 'click');
-  assert.equal(wideOf(), true);
-  t.fire(b, 'click');
-  assert.equal(wideOf(), false);
+  await wait(350);   // (the layout sets up its corners a moment after load)
+  const g = t.$('#w-lib .sx-grip'), lay = () => JSON.parse(t.w.localStorage.getItem('sx-layout'));
+  assert.ok(g, 'a corner on the library');
+  t.$('#w-lib').offsetHeight = 300;
+  const drag = (dx, dy) => {
+    t.fire(g, 'pointerdown', { clientX: 100, clientY: 100, pointerId: 1 });
+    t.fire(g, 'pointermove', { clientX: 100 + dx, clientY: 100 + dy });
+    t.fire(g, 'pointerup', { clientX: 100 + dx, clientY: 100 + dy });
+  };
+  drag(0, 50);
+  assert.equal(lay().heights['w-lib'], 350, 'dragged down 50: 50 taller');
+  drag(100, 0);
+  assert.notEqual(lay().wide?.['w-lib'], true, 'portrait: one column, no width to change');
+  t.w.innerWidth = 1200; t.w.innerHeight = 700;   // (landscape)
+  drag(100, 0);
+  assert.equal(lay().wide['w-lib'], true, 'dragged right: the whole width');
+  drag(-100, 0);
+  assert.equal(lay().wide['w-lib'], false, 'dragged left: half again');
+  drag(20, 0);
+  assert.equal(lay().wide['w-lib'], false, 'a small slip across changes nothing');
 });
 
 test('Eject: the library opens if it was closed; if it was open the page scrolls to it (it isn\'t closed); the page\'s own Eject doesn\'t run', () => {

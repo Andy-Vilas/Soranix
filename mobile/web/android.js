@@ -159,7 +159,7 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
       w.style.setProperty('--sx-x', x + 'px'); w.style.setProperty('--sx-y', y + 'px');
     }
   }
-  // ---- grab bars (height)
+  // ---- the corner (Winamp's little triangle at a window's bottom right, the skin's picture): a finger-sized area over it sets the height
   function grips() {
     for (const [id, [sel, min]] of Object.entries(GROW)) {
       const w = el(id); if (!w || w.querySelector('.sx-grip')) continue;
@@ -174,19 +174,20 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
         g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up, { once: true }); g.addEventListener('pointercancel', up, { once: true });
       });
     }
-    // the panels: a bar under each (the skin's title bar is a picture: no room there for a finger): the handle
-    // sets the height (in screen pixels), a button the width, half the screen or the whole of it (landscape)
+    // the panels: the same corner, their height in screen pixels; in landscape dragging it right (past a finger's width) makes the panel
+    // the whole width, left makes it half again (Winamp's corner does the sizing, up and down and across)
     for (const id of BIG) {
       const w = el(id); if (!w || w.querySelector('.sx-grip')) continue;
-      const g = document.createElement('div'); g.classList.add('sx-grip', 'sx-bar'); g.title = 'Drag to make it taller or shorter';
-      const b = document.createElement('span'); b.classList.add('sx-full'); b.textContent = '\u21D4'; b.title = 'Half or the whole width';
-      b.addEventListener('pointerdown', e => e.stopPropagation());
-      b.addEventListener('click', e => { e.stopPropagation(); L.wide[id] = !L.wide[id]; save(); fit(); });
-      g.appendChild(b); w.appendChild(g);
+      const g = document.createElement('div'); g.classList.add('sx-grip'); g.title = 'Drag to make it taller or shorter, wider or narrower';
+      w.appendChild(g);
       g.addEventListener('pointerdown', e => {
         e.preventDefault(); e.stopPropagation(); g.setPointerCapture(e.pointerId);
-        const y0 = e.clientY, h0 = w.offsetHeight;
-        const mv = ev => { L.heights[id] = Math.max(MIN_BIG, Math.round(h0 + ev.clientY - y0)); fit(); };
+        const x0 = e.clientX, y0 = e.clientY, h0 = w.offsetHeight, wide0 = !!L.wide[id];
+        const mv = ev => {
+          L.heights[id] = Math.max(MIN_BIG, Math.round(h0 + ev.clientY - y0));
+          if (wide()) { const dx = ev.clientX - x0; L.wide[id] = dx > 60 ? true : dx < -60 ? false : wide0; }
+          fit();
+        };
         const up = () => { g.removeEventListener('pointermove', mv); save(); fit(); dispatchEvent(new Event('resize')); };
         g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up, { once: true }); g.addEventListener('pointercancel', up, { once: true });
       });

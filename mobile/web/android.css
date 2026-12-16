@@ -52,8 +52,9 @@ html.android.sx-wide #desktop > .win.classic { position: absolute !important; le
 html.android.sx-wide #w-pl .zoom { zoom: var(--pz, var(--z)); }
 html.android.sx-wide #desktop > .win.lib:not(.md-full) { position: absolute !important; left: var(--sx-x, 0px) !important; top: var(--sx-y, 0px) !important; margin: 0; }
 /* the grab bar under Up Next, the visualizer and the queue: drag it to set their height */
-html.android .sx-grip { height: 16px; margin-top: -4px; touch-action: none; position: relative; }
-html.android .sx-grip::after { content: ''; position: absolute; left: 50%; top: 6px; width: 48px; height: 4px; margin-left: -24px; border-radius: 2px; background: #ffffff38; }
+/* the resize handle is Winamp's own: the little triangle at a window's bottom right (the skin's picture); a finger-sized area over it, drag
+   up and down for the height (a panel, in landscape: right or left for the whole width or half) */
+html.android .win > .sx-grip { position: absolute; right: 0; bottom: 0; width: 44px; height: 44px; margin: 0; z-index: 6; touch-action: none; }
 html.android .win.hidden .sx-grip { display: none; }
 /* a window being moved in the stack (its title bar dragged): it follows the finger */
 html.android .win.sx-moving { z-index: 60 !important; opacity: .85; box-shadow: 0 6px 18px #000a; }
@@ -90,13 +91,6 @@ html.android #w-lib .tree .node.grp { padding-left: 8px; }
 /* (the page counts a heading as a level: stations under 'Stations (55)' are --lvl 1 but sit where any item under a heading does) */
 html.android #w-lib .tree .node:not(.grp) { padding-left: calc(24px + max(0px, (var(--lvl, 0) - 1) * 16px)); }
 
-/* a panel's bar under it (android.js): the handle sets its height, the button its width (half or the whole; landscape only:
-   in portrait it's a column wide). Not in the title bar: the skin's title bar is a picture of a fixed size */
-html.android .win.lib > .sx-bar { flex: none; height: 40px; margin: 0; display: flex; align-items: center; justify-content: flex-end; background: #0003; }
-html.android .win.lib > .sx-bar::after { top: 18px; }
-html.android .win.lib > .sx-bar .sx-full { position: relative; z-index: 1; box-sizing: border-box; width: 64px; height: 32px; margin-right: 8px; border: 1px solid #7a7d96; border-radius: 4px;
-  background: #2c2e4a; color: #d8dae8; font: bold 20px/30px sans-serif; text-align: center; }
-html.android:not(.sx-wide) .win .sx-full { display: none; }
 /* every window's title bar the same height: the title bars' sizes and letters are the page's (skin.js; the panels' titles in the pixel
    font: index.html). Unskinned, the panels' (20 px) are scaled by --z like the classic windows' (14 px), as the skin's are */
 html.android .win.lib > .title { zoom: calc(var(--z, 1) * .7); }
