@@ -1933,10 +1933,18 @@ function reportShape() {
 }
 // cheap check a few times a second (windows move, menus open, dialogs appear, sizes change)
 if (window.desktop) setInterval(() => { if (!S.layerHidden) reportShape(); }, 150);
+/* A window's place, to save. A closed window isn't drawn, so its offsetLeft / offsetTop are 0:
+   it keeps the place it was given (style.left / top), or the one saved before. */
+function winPos(el, before) {
+  if (el.getClientRects().length) return [el.offsetLeft, el.offsetTop];
+  const x = parseFloat(el.style.left), y = parseFloat(el.style.top);
+  return Number.isFinite(x) && Number.isFinite(y) ? [x, y] : before;
+}
 function savePos() {
+  const before = LS.get('pos', {});
   LS.set('pos', Object.fromEntries(WINS.map(k => {
     const el = winEl(k), saved = k === 'md' && MD.fullscreen?.saved;
-    return [k, saved ? [parseFloat(saved.left) || 0, parseFloat(saved.top) || 0] : [el.offsetLeft, el.offsetTop]];
+    return [k, saved ? [parseFloat(saved.left) || 0, parseFloat(saved.top) || 0] : winPos(el, before[k])];
   })));
   reportPlayer();
 }
@@ -3521,8 +3529,9 @@ function renderNowInfo() {
   $('#np-art').title = t?.album?.name || '';
 }
 function setupNowPlaying() {
-  // it was open: open it again (after switching between Spotify and YouTube Music, or a restart)
-  if (LS.get('shown', {}).lyr) { winEl('lyr').classList.add('hidden'); setTimeout(() => toggleLyrics(true), 0); }
+  // it was open: open it again (after switching between Spotify and YouTube Music, or a restart),
+  // once the monitors are known, like the queue, visualizer and EQ
+  if (LS.get('shown', {}).lyr) { winEl('lyr').classList.add('hidden'); Promise.race([S.displaysReady, sleep(1500)]).then(() => toggleLyrics(true)); }
   $('#np-cover').onclick = () => npToggle('cover');
   $('#np-lyr').onclick = () => npToggle('lyrics');
   $('#np-video').onclick = () => npToggle('video');
@@ -5254,8 +5263,9 @@ function setupMilkdrop() {
     const fs = [...(e.dataTransfer?.files || [])].filter(f => /\.(json|milk)$/i.test(f.name)); if (!fs.length) return;
     e.preventDefault(); e.stopPropagation(); mdAddFiles(fs);
   }, true);
-  // it was open: open it again (after switching between Spotify and YouTube Music, or a restart)
-  if (LS.get('shown', {}).md) { winEl('md').classList.add('hidden'); setTimeout(() => toggleMilkdrop(true), 0); }
+  // it was open: open it again (after switching between Spotify and YouTube Music, or a restart),
+  // once the monitors are known, like the queue, visualizer and EQ
+  if (LS.get('shown', {}).md) { winEl('md').classList.add('hidden'); Promise.race([S.displaysReady, sleep(1500)]).then(() => toggleMilkdrop(true)); }
   $('#md-prev').onclick = () => mdPreset(MD.idx - 1);
   $('#md-next').onclick = () => mdPreset(MD.idx + 1);
   $('#md-rand').onclick = () => mdPreset(Math.floor(Math.random() * MD.names.length));
