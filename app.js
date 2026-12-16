@@ -1070,6 +1070,12 @@ function showLogin(reason) {
   showWin('lib', true);
 }
 function loginError(t) { $('#loginerr').textContent = t || ''; }
+// Spotify Premium's pop-up ended on Spotify's error page (main.js reads it): what to fix
+const loginProblemText = kind => {
+  if (kind === 'redirect') return 'Spotify refused the Redirect URI. In your app on developer.spotify.com, set it to exactly http://127.0.0.1:8888/ (with the / at the end), save, then click Connect again.';
+  return 'Spotify does not know this Client ID. Copy it again from your app\'s Settings on developer.spotify.com, then click Connect again.';
+};
+window.desktop?.onLoginProblem?.(kind => showLogin(loginProblemText(kind)));
 function libStatus(t) { $('#libstatus').textContent = t || ''; }
 
 async function onConnected() {

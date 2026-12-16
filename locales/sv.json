@@ -598,6 +598,8 @@
   "System default (as __I18N_0__ sets it)": "Systemstandard (anges av __I18N_0__)",
   "Tap to sync (Smart lyrics): press, then click the line being sung right now; click a second, later line for the speed. Kept for this song.": "Synka låttexten: tryck här och klicka sedan på raden som sjungs. Klicka på en senare rad för att justera takten. Synkningen sparas för låten.",
   "That does not look like a Client ID (32 letters/numbers).": "Det ser inte ut som ett klient-ID (32 bokstäver/siffror).",
+  "Spotify refused the Redirect URI. In your app on developer.spotify.com, set it to exactly http://127.0.0.1:8888/ (with the / at the end), save, then click Connect again.": "Spotify godtog inte Redirect URI. I din app på developer.spotify.com ska den vara exakt http://127.0.0.1:8888/ (med / på slutet). Spara och klicka sedan på Anslut igen.",
+  "Spotify does not know this Client ID. Copy it again from your app's Settings on developer.spotify.com, then click Connect again.": "Spotify känner inte till detta Client ID. Kopiera det igen från appens Settings på developer.spotify.com och klicka sedan på Anslut igen.",
   "That file is too big for lyrics.": "Filen är för stor för låttext.",
   "That isn't a SoundCloud link. It should start with https://soundcloud.com/": "Det är inte en SoundCloud-länk. Det bör börja med https://soundcloud.com/",
   "The notes for Soranix": "Anteckningarna för Soranix",

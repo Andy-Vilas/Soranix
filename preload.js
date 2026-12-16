@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('desktop', {
   layerShape: (rects, fullscreen) => ipcRenderer.send('layer-shape', rects, fullscreen),
   // Spotify login in a small pop-up window
   openLogin: url => ipcRenderer.send('open-login', url),
+  // the pop-up ended on one of Spotify's error pages ('redirect' / 'client'): see main.js
+  onLoginProblem: cb => ipcRenderer.on('login-problem', (_e, kind) => cb(kind)),
   // left/right balance of Soranix's sound (-100 left ... 100 right)
   setBalance: v => ipcRenderer.send('balance', v),
   // lower the music while a voice chat app plays sound (0 = off, 50, 80, 100 = silent)

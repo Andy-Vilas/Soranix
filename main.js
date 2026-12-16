@@ -99,6 +99,17 @@ function openLink(url) {
   console.log('[security] blocked a link that is not a web address:', String(url).slice(0, 80));
 }
 
+// Spotify's sign-in ends on a bare page of its own, one short line of text, when the developer
+// app doesn't match what Soranix sends: 'redirect' (its Redirect URI isn't exactly Soranix's,
+// often the / at the end missing) or 'client' (no app with that Client ID). null: a real page.
+function spotifyLoginProblem(text) {
+  const t = String(text || '').trim();
+  if (!t || t.length > 300) return null;
+  if (/redirect[_ ]uri/i.test(t)) return 'redirect';
+  if (/INVALID_CLIENT/.test(t)) return 'client';
+  return null;
+}
+
 let lfServe = null;
 // The bytes a Range header asks for, of a file of total bytes: [start, end] (from 0), or null if
 // they can't be served (416). "bytes=500-" from byte 500 on; "bytes=-500" the last 500 bytes.
@@ -768,6 +779,22 @@ app.whenReady().then(async () => {
     };
     loginWin.webContents.on('will-redirect', finish);
     loginWin.webContents.on('will-navigate', finish);
+    // A mistake in the developer app ends on a bare page of Spotify's: dark text on this window's
+    // dark background, so it couldn't be read (issue #80). One Soranix knows: the pop-up closes
+    // and the library window says what to fix. Any other error page: shown readable.
+    let status = 200;
+    loginWin.webContents.on('did-navigate', (_e, _u, code) => { status = code || 200; });
+    loginWin.webContents.on('did-finish-load', async () => {
+      if (!loginWin || loginWin.isDestroyed()) return;
+      const text = await loginWin.webContents.executeJavaScript('document.body ? document.body.innerText : ""').catch(() => '');
+      const kind = spotifyLoginProblem(text);
+      if (kind && loginWin && !loginWin.isDestroyed()) {
+        loginWin.close();
+        if (win && !win.isDestroyed()) win.webContents.send('login-problem', kind);
+      } else if (status >= 400 && loginWin && !loginWin.isDestroyed()) {
+        loginWin.webContents.insertCSS('html, body { background: #fff !important; color: #000 !important; }').catch(() => {});
+      }
+    });
     // links inside the login page that open new windows (help, sign up) go to the real browser
     loginWin.webContents.setWindowOpenHandler(({ url: u }) => { openLink(u); return { action: 'deny' }; });
     loginWin.on('closed', () => { loginWin = null; });

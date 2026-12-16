@@ -1472,6 +1472,8 @@
   "Tap to sync (Smart lyrics): press, then click the line being sung right now; click a second, later line for the speed. Kept for this song.",
   "Technology",
   "That does not look like a Client ID (32 letters/numbers).",
+  "Spotify refused the Redirect URI. In your app on developer.spotify.com, set it to exactly http://127.0.0.1:8888/ (with the / at the end), save, then click Connect again.",
+  "Spotify does not know this Client ID. Copy it again from your app's Settings on developer.spotify.com, then click Connect again.",
   "That file is too big for a playlist.",
   "That file is too big for lyrics.",
   "That isn't a SoundCloud link. It should start with https://soundcloud.com/",
