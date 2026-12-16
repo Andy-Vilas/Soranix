@@ -48,6 +48,7 @@ const saveNow = () => { LS.set('plSrc', S.src); LS.set('plLib', S.src === 'lib' 
 /* play a list from the library (or Discover, a menu...): it plays as it is, and the playlist
    window keeps your own songs */
 function playList(tracks, i = 0) {
+  if (typeof remoteNote === 'function') remoteNote(tracks, i);   // (remote.js: Recent, for the car)
   S.src = 'lib'; S.lib = tracks.filter(t => t && t.type === 'track').map(t => ({ ...t }));
   RADIO.on = false; saveNow(); renderPL(false);
   return playIndex(Math.max(0, i));
@@ -258,7 +259,7 @@ function initPlayer() {
   if (S.player) return;
   const p = new Spotify.Player({ name: 'Soranix', getOAuthToken: cb => getToken().then(cb).catch(() => {}), volume: S.vol / 100 });
   S.player = p;
-  p.addListener('ready', ({ device_id }) => { S.deviceId = device_id; showMsg('SORANIX READY - PRESS PLAY', 2500); switchDone('Spotify'); mixResume(); });
+  p.addListener('ready', ({ device_id }) => { S.deviceId = device_id; showMsg('SORANIX READY - PRESS PLAY', 2500); switchDone('Spotify'); mixResume(); if (typeof remoteResume === 'function') remoteResume(); });
   p.addListener('not_ready', () => { S.deviceId = null; showMsg('PLAYER WENT OFFLINE', 2500); });
   p.addListener('initialization_error', ({ message }) => playerError('This browser cannot play Spotify audio (' + message + '). Use Chrome, Edge or Firefox.'));
   p.addListener('authentication_error', ({ message }) => playerError('Spotify rejected the login: ' + message));
