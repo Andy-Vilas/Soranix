@@ -45,6 +45,21 @@ async function apiCommand(command, value) {
   else if (command === 'next' || command === 'prev') {
     if (!S.track) return { error: 'nothing_to_play' };
     await T[command]();
+  } else if (command === 'seek') {
+    if (!S.track || !S.player) return { error: 'nothing_to_play' };
+    const ms = Math.max(0, Math.min(S.dur || value, Math.round(value)));
+    await S.player.seek(ms); S.pos = ms; S.ts = performance.now();
+  } else if (command === 'shuffle') {
+    if (!!S.shuffle !== !!value) {
+      if (YT.on || (typeof spfOn === 'function' && spfOn())) { S.shuffle = !!value; renderStatus(); }
+      else { await api(`/me/player/shuffle?state=${!!value}&device_id=${S.deviceId}`, { method: 'PUT' }); S.shuffle = !!value; renderStatus(); }
+    }
+  } else if (command === 'repeat') {
+    const idx = value === 'all' ? 1 : value === 'one' ? 2 : 0;
+    if (S.repeat !== idx) {
+      if (YT.on || (typeof spfOn === 'function' && spfOn())) { S.repeat = idx; renderStatus(); }
+      else { await api(`/me/player/repeat?state=${['off', 'context', 'track'][idx]}&device_id=${S.deviceId}`, { method: 'PUT' }); S.repeat = idx; renderStatus(); }
+    }
   }
   return {};
 }
@@ -56,12 +71,13 @@ window.desktop?.onApiAsk?.(async (id, command, value) => {
 });
 
 /* Settings > Local API */
-const APIS = { on: false, running: false, error: '', url: '', mcp: '' };
+const APIS = { on: false, lan: false, running: false, error: '', url: '', lanUrl: '', mcp: '' };
 async function setApi(fn) {
   Object.assign(APIS, (await window.desktop.api(fn)) || {});
   if (fn === 'copy-token') return showMsg('API TOKEN COPIED', 1500);
   if (fn.startsWith('copy-mcp:')) return showMsg('COPIED, WITH THE TOKEN: PASTE IT IN YOUR AGENT', 2500);
   if (fn === 'new-token') return showMsg('NEW API TOKEN - THE OLD ONE NO LONGER WORKS', 3000);
+  if (fn === 'lan-on' || fn === 'lan-off') return showMsg(APIS.lan ? 'LOCAL API: LAN ACCESS ON' : 'LOCAL API: THIS COMPUTER ONLY', 2000);
   if (APIS.error === 'port') return winAlert('The local API could not start: another program already uses its port (8889).', { title: 'LOCAL API' });
   if (APIS.error) return winAlert('The local API could not start.', { title: 'LOCAL API' });
   showMsg(APIS.on ? 'LOCAL API ON' : 'LOCAL API OFF', 2000);
@@ -70,7 +86,9 @@ const apiItems = () => [
   { label: 'On: programs on this computer that have the token can control Soranix', check: APIS.on, fn: () => setApi('on') },
   { label: 'Off', check: !APIS.on, fn: () => setApi('off') },
   '-',
-  { label: 'Copy the address', disabled: !APIS.running, fn: () => copyText(APIS.url, 'ADDRESS') },
+  { label: 'Allow local network (for Home Assistant on another machine)', check: APIS.lan, fn: () => setApi(APIS.lan ? 'lan-off' : 'lan-on') },
+  '-',
+  { label: 'Copy the address', disabled: !APIS.running, fn: () => copyText(APIS.lan ? APIS.lanUrl : APIS.url, 'ADDRESS') },
   { label: 'Copy the token', disabled: !APIS.running, fn: () => setApi('copy-token') },
   { label: 'Make a new token (the old one stops working)', disabled: !APIS.on, fn: () => setApi('new-token') },
   '-',
