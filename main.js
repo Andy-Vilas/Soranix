@@ -6,7 +6,7 @@
 // classic desktop player. The page is served from http://127.0.0.1:8888/ (the Redirect
 // URI registered with Spotify) by a tiny built-in server, so no Python is needed.
 const { app, BrowserWindow, components, screen, ipcMain, shell, Menu, session, webFrameMain, Notification, Tray, dialog, clipboard } = require('electron');
-const { PLAYABLE_EXT, UNSUPPORTED_EXT, MIME_BY_EXT, readTags } = require('./local-tags');
+const { PLAYABLE_EXT, UNSUPPORTED_EXT, MIME_BY_EXT, TAGS_V, readTags } = require('./local-tags');
 const http = require('http');
 const { spawn, execFile, execFileSync } = require('child_process');
 const fs = require('fs');
@@ -2290,6 +2290,7 @@ app.whenReady().then(async () => {
   const lfPublicRow = (fp, c) => ({
     id: String(c.id), path: fp, dir: path.dirname(fp), file: path.basename(fp),
     title: c.title || path.basename(fp, path.extname(fp)), artist: c.artist || '', album: c.album || '',
+    albumArtist: c.albumArtist || '', disc: c.disc || 0, comp: !!c.comp,
     track: c.track || 0, year: c.year || 0, dur: c.dur || 0, kbps: c.kbps || 0, khz: c.khz || 0,
     fmt: c.fmt || '', playable: !!c.playable, hasCover: !!c.hasCover, hasLyrics: !!c.hasLyrics,
   });
@@ -2311,7 +2312,7 @@ app.whenReady().then(async () => {
       let st;
       try { st = fs.statSync(fp); } catch { continue; }
       let c = LF.cache[fp];
-      if (force || !c || c.mtimeMs !== st.mtimeMs || c.size !== st.size) {
+      if (force || !c || c.mtimeMs !== st.mtimeMs || c.size !== st.size || c.v !== TAGS_V) {
         try {
           const prevId = c?.id || LF.nextId++;
           const meta = readTags(fp, false);
