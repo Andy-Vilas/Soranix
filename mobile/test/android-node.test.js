@@ -145,6 +145,16 @@ test('fetch: asks Android, and answers like the browser\'s fetch', async () => {
   assert.equal(req.data, 'hi');
 });
 
+test('fetch: the page asks Deezer through Android (it allows no other site); the rest as before', async () => {
+  const { p } = await probe({ http: () => ({ status: 200, data: '{"data":[{"name":"Gary Allan"}]}' }) });
+  const r = await p.window.fetch('https://api.deezer.com/search/artist?limit=10&q=Gary%20Allan');
+  assert.equal((await r.json()).data[0].name, 'Gary Allan');
+  assert.equal(p.requests.at(-1).url, 'https://api.deezer.com/search/artist?limit=10&q=Gary%20Allan');
+  const n = p.requests.length;
+  await p.window.fetch('radio-main.js');
+  assert.equal(p.requests.length, n, 'the page\'s own files: not asked of Android');
+});
+
 test('fetch: a form is sent as a browser sends one', async () => {
   const { p, fetch } = await probe({ http: () => ({ status: 200, data: '' }) });
   await fetch('http://music.lan/rest/ping', { method: 'POST', body: new URLSearchParams({ u: 'jo', t: 'a b' }) });

@@ -121,6 +121,12 @@
       text: async () => text, json: async () => JSON.parse(text) };
   }
 
+  // the page's own asks to a site that doesn't let other sites read its answers: Deezer (Spotify's
+  // Discover finds artists like yours there; the desktop adds the cross-site header itself, main.js)
+  const PAGE_FETCH = window.fetch;
+  const BY_ANDROID = /^https:\/\/api\.deezer\.com\//;
+  window.fetch = (url, opts) => (BY_ANDROID.test(typeof url === 'string' ? url : url?.url || '') ? fetch_(url, opts) : PAGE_FETCH.call(window, url, opts));
+
   const CHROME = (/Chrome\/([\d.]+)/.exec(navigator.userAgent) || [])[1] || '140.0.0.0';
   // ---- the player's links: through the relay where the page can't use them as they are
   let relay = null;

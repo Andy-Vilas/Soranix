@@ -27,7 +27,9 @@ async function post(url, text) {
   try { return await r.json(); } catch { throw new Error(`Pandora answered ${r.status}, not an API answer.`); }
 }
 
-function register(ipcMain, app) {
+// (onStream: called before a song plays; main.js lets the page read its sound then, as for Radio's
+//  stations: Pandora's song servers don't allow it, and with the equalizer on the song played silent)
+function register(ipcMain, app, { onStream = () => {} } = {}) {
   const FILE = path.join(app.getPath('userData'), 'pandora.json');
   const canLock = () => { try { return safeStorage.isEncryptionAvailable(); } catch { return false; } };
   const store = {
@@ -42,8 +44,8 @@ function register(ipcMain, app) {
     },
     forget() { fs.rmSync(FILE, { force: true }); },
   };
-  const pd = create({ post, blowfish, store });
+  const pd = create({ post, blowfish, store, onStream });
   ipcMain.handle('pdapi', (_e, fn, args) => pd(fn, args));
 }
 
-module.exports = { register };
+module.exports = { register, topGenres: require('./pandora-core').topGenres };

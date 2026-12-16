@@ -27,7 +27,28 @@ const ERRORS = {
 // deps: post(url, bodyText) -> parsed JSON (30 s limit); blowfish(bytes, keyText, encrypt) ->
 // bytes (ECB, whole 8-byte blocks); store: { load(), save(cred), forget(), canLock() }
 // (load/save/forget may be async)
-function create({ post: httpPost, blowfish, store }) {
+/* Your top genres: Pandora's genre categories that match your stations' genres (Pandora names a
+   station's genre a little differently from its categories: "Dance / Electronica" and
+   "Dance/Electronic", "R&B / Soul" and "R&B/Soul/Funk": matched by their main words), each scored
+   by how many of your stations have that genre; the best n. A genre no category matches (Holiday,
+   Bluegrass) is left out rather than guessed. */
+const GENRE_SKIP = new Set(['and', 'the', 'of', 'in', 'music', 'new', 'today']);
+const genreWords = s => new Set(String(s || '').toLowerCase().replace(/r\s*&\s*b/g, 'rnb').split(/[^a-z0-9]+/)
+  .filter(w => w.length > 1 && !GENRE_SKIP.has(w)).map(w => w.replace(/a$/, '')));   // (electronica: electronic)
+function topGenres(stations, categories, n = 9) {
+  const count = new Map();
+  for (const st of stations || []) if (!st.isQuickMix) for (const g of st.genre || []) count.set(g, (count.get(g) || 0) + 1);
+  const mine = [...count].map(([g, k]) => [genreWords(g), k]);
+  return (categories || []).map((c, i) => {
+    const cw = genreWords(c.categoryName);
+    return { c, i, score: mine.reduce((sum, [gw, k]) => sum + ([...gw].some(w => cw.has(w)) ? k : 0), 0) };
+  }).filter(x => x.score > 0).sort((a, b) => b.score - a.score || a.i - b.i).slice(0, n).map(x => x.c);
+}
+
+// (onStream: called before a song plays; the desktop lets the page read its sound then, as for
+//  Radio's stations: Pandora's song servers don't allow it, and with the equalizer on the song
+//  played silent. Android plays them through its relay, which allows it.)
+function create({ post: httpPost, blowfish, store, onStream = () => {} }) {
   let cred = null;      // { user, pass }
   let ses = null;       // { partnerId, partnerToken, userId, userToken, offset }
   let logging = null;   // a login in progress (calls made meanwhile wait for it)
@@ -168,11 +189,13 @@ function create({ post: httpPost, blowfish, store }) {
       ].filter(x => x.name && x.id !== 'new:undefined');
       return { items, next: null };
     },
-    // Discover: your stations, then Pandora's genre stations by category
+    // Discover: your stations, then your top genres: Pandora's genre categories that match your
+    // stations' genres, the most of your stations first (not its whole list, A to Z)
     async home() {
-      const [mine, genres] = await Promise.all([PD_FN.playlists(), call('station.getGenreStations').catch(() => ({}))]);
+      const [list, genres] = await Promise.all([stations(), call('station.getGenreStations').catch(() => ({}))]);
+      const mine = [...list.filter(s => s.isQuickMix), ...list.filter(s => !s.isQuickMix)].map(station);
       const shelves = [{ title: 'Your stations', items: mine.map(s => ({ type: 'playlist', id: s.id, name: s.name, sub: s.sub, img: s.img })) }];
-      for (const c of genres.categories || []) {
+      for (const c of topGenres(list, genres.categories || [])) {
         shelves.push({ title: c.categoryName || 'Genre', items: (c.stations || []).map(g => ({ type: 'playlist', id: 'new:' + g.stationToken, name: g.stationName || '', sub: 'New station • genre' })) });
       }
       return shelves.filter(s => s.items.length);
@@ -195,6 +218,7 @@ function create({ post: httpPost, blowfish, store }) {
       const t = forTrack(id);
       if (!t) return { expired: true };
       if (Date.now() - t.at > 3 * 3600e3) { TRACKS.delete(String(id)); return { expired: true, station: t.station }; }
+      onStream();
       return { url: t.url, hls: false, track: t.track };
     },
   };
@@ -205,6 +229,6 @@ function create({ post: httpPost, blowfish, store }) {
   };
 }
 
-if (typeof module === 'object' && module.exports) module.exports = { create };
-else root.PandoraCore = { create };
+if (typeof module === 'object' && module.exports) module.exports = { create, topGenres };
+else root.PandoraCore = { create, topGenres };
 })(typeof window !== 'undefined' ? window : globalThis);

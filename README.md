@@ -1,7 +1,7 @@
 # Soranix
 
 **A classic-style desktop music player for Spotify (Premium or free), YouTube Music, SoundCloud, Pandora (USA), live internet radio, TuneIn stations and podcasts, your own Plex or Navidrome server and your own music files. For Windows, and for Mac and Linux (test builds).**
-Skinned, dockable windows, a real playlist editor, MilkDrop-style visuals, synced lyrics, song comments in IRC style, playlists that mix songs from every service, downloads, four languages (English, Swedish, Bahasa Melayu and Brazilian Portuguese), a Discord "Listening to" activity, Last.fm scrobbling, and a design built around one goal: use as few Spotify requests as possible, so you don't hit Spotify's cooldowns.
+Skinned, dockable windows, a real playlist editor, MilkDrop-style visuals, synced lyrics, song comments in IRC style, playlists that mix songs from every service, downloads, Favorites across services, five languages (English, Swedish, Bahasa Melayu, Brazilian Portuguese and Russian), a Discord "Listening to" activity, Last.fm scrobbling, and a design built around one goal: use as few Spotify requests as possible, so you don't hit Spotify's cooldowns.
 
 **[Join the Soranix Discord](https://discord.gg/NGJ5wzVEd5)** for help, ideas and news.
 
@@ -55,7 +55,7 @@ Pick a service when Soranix starts, or switch with the logo on the player. Each 
 
 ![Soranix wearing the Bento Classified skin](docs/screenshots/skin.png)
 
-**In your language:** Soranix speaks English, Swedish, Bahasa Melayu and Brazilian Portuguese, and [you can add yours](#languages-and-translations).
+**In your language:** Soranix speaks English, Swedish, Bahasa Melayu, Brazilian Portuguese and Russian, and [you can add yours](#languages-and-translations).
 
 ![Soranix in Swedish](docs/screenshots/swedish.png)
 
@@ -112,6 +112,41 @@ Download the `.msi` and run it.
 
 Put an empty file called `portable.txt` next to `Soranix.exe` (on a Mac next to `Soranix.app`, on Linux next to the AppImage). Soranix then keeps its logins, settings, downloads and temporary files in a `data` folder there, for a USB drive for example. It starts with fresh settings, and opening with Windows and Spotify links are left out. You still see when there's an update, but you replace the files yourself (keep `data` and `portable.txt`). Windows and macOS lock saved logins to one computer and account, so you sign in again on another one. From source: `node build.js --portable` (add `--skip-vmp` without a castLabs account; Spotify Premium doesn't play then).
 
+### Local API
+
+Scripts, home automation and AI agents on the same computer can see what plays and press the player's buttons. It's off until you turn it on in **Settings > Local API**, where you also copy its token.
+
+| Request | What it does |
+|---|---|
+| `GET /api/v1/status` | What plays, its position, the volume, shuffle and repeat |
+| `POST /api/v1/play`, `pause`, `toggle`, `stop`, `next`, `prev` | The player's buttons |
+| `POST /api/v1/volume` with `{"volume": 40}` | The volume, 0 to 100 |
+
+```
+curl -H "Authorization: Bearer <token>" http://127.0.0.1:8889/api/v1/status
+curl -X POST -H "Authorization: Bearer <token>" http://127.0.0.1:8889/api/v1/toggle
+```
+
+In Windows PowerShell 5.1, `curl` is another command: type `curl.exe`.
+
+Only this computer can connect, and web pages can't use it. Anyone with the token can control the player: make a new one if it leaks.
+
+#### For AI agents (MCP)
+
+The same API speaks [MCP](https://modelcontextprotocol.io) at `http://127.0.0.1:8889/mcp`, so an agent can answer "what's playing?" or "next song, a bit quieter". It has three tools: `get_status`, `control` (play, pause, toggle, stop, next, prev) and `set_volume`.
+
+**Settings > Local API > MCP** copies what to paste in your agent, token included:
+
+| Agent | What you get |
+|---|---|
+| Claude Code | `claude mcp add --transport http soranix http://127.0.0.1:8889/mcp --header "Authorization: Bearer <token>"` |
+| GitHub Copilot CLI | `copilot mcp add --transport http --header "Authorization: Bearer <token>" soranix http://127.0.0.1:8889/mcp` |
+| Gemini CLI | `gemini mcp add --scope user --transport http --header "Authorization: Bearer <token>" soranix http://127.0.0.1:8889/mcp` |
+| Codex | Lines for `~/.codex/config.toml` (`[mcp_servers.soranix]`, `url`, `http_headers`) |
+| VS Code, Cursor and others | A `"soranix"` entry (`type`, `url`, `headers`) for `servers` in VS Code's `mcp.json`, or `mcpServers` elsewhere |
+
+Soranix must be running with the local API on. It answers MCP clients of the 2026-07-28 revision and older ones that start with `initialize`. A new token means pasting the setup again.
+
 ### What differs on Mac and Linux
 
 Both have the Windows version's features. A few things work a little differently:
@@ -132,8 +167,7 @@ Media keys and the system's now-playing controls work on all three.
 
 1. Go to <https://developer.spotify.com/dashboard>, log in and click **Create app**.
    - Name and description: anything you like.
-   - **Redirect URI**: `http://127.0.0.1:8888/` (exactly like this), then **Add**. For Soranix for Android, add `https://127.0.0.1/` too (one app can have both).
-   - Tick **Web API** and **Web Playback SDK**, then save.
+   - **Redirect URI**: `http://127.0.0.1:8888/` (exactly like this, with the `/` at the end), then **Add**. For Soranix for Android, add `https://127.0.0.1/` too (one app can have both). Then **Save**. There's nothing else to tick: older guides mention Web API and Web Playback SDK boxes, which the dashboard no longer has.
 2. In the app, open **User Management** and add the name and email of every Spotify account you'll sign in to Soranix with, your own included. Spotify refuses any account that isn't on this list ("The user is not registered for this application", a 403 error).
 3. Open the app's **Settings** and copy the **Client ID**.
 4. Start Soranix, paste the Client ID in the library window and click **Connect**. You log in on Spotify's own page; Soranix never sees your password. If the page goes straight to **Agree** with an account you didn't mean, click **Not you?** to sign in with another.
@@ -182,8 +216,7 @@ Spotify Premium mode needs **Spotify Premium** (Spotify's rule for playback in t
 **Skins and equalizer**
 - Classic Winamp skins (`.wsz`): drop one in or pick it from the skin menu. The player, equalizer, playlist, library and every other window follow it. **Default skin** goes back.
 - **Built-in skins:** new installs start with the **Classic** skin. Also included: Classic Amber, Classic Cherry, Classic Emerald, Bento Classified and Nucleo NLog.
-- With a skin on, the logo keeps its service's color (green Spotify, red YouTube Music, orange SoundCloud, light blue Local player, violet Navidrome, orange and black Plex, mint green Radio, teal TuneIn, blue Pandora), and the library's and Now Playing's buttons wear the skin's colors.
-- **The skin's own logo:** Skins > Show the skin's own logo takes Soranix's logo off the skin. A click there still switches the music service.
+- **The logo:** a skin shows its own logo. Turn on **Settings > Soranix's logo on skins** to have Soranix's there, in its service's color (green Spotify, red YouTube Music, orange SoundCloud, light blue Local player, violet Navidrome, orange and black Plex, mint green Radio, teal TuneIn, blue Pandora). Either way, a click there switches the music service. The library's and Now Playing's buttons wear the skin's colors.
 - A 10-band **equalizer** with presets (Classical, Club, Dance, Full Bass and more), in its own window.
 
 **Visualizer window**
@@ -204,6 +237,7 @@ Spotify Premium mode needs **Spotify Premium** (Spotify's rule for playback in t
 **Your music**
 - **Library**: Liked Songs, Recently Played, Top Songs and Top Artists, Saved Albums, followed artists, podcasts, and all your playlists. **Double-click** a playlist in the sidebar to play it.
 - **Playlists by other people** (ones you follow, Spotify's own, from search) show their first 100 songs; **Play** plays all of it.
+- **Search commands**: type `artist:"Nas"`, `album:"Illmatic"`, `track:"One Love"`, `year:1994` or `year:1990-1999` in the search box, alone or together. The **?** next to it lists them. They work in Spotify, YouTube Music, Navidrome, Plex and the Local player, inside Liked Songs and playlists, and in SoundCloud (artist and track). A year needs results that say one: in YouTube Music, Navidrome and Plex that's the Albums tab. Spotify Premium also has `genre:"hip hop"`, `tag:new`, `tag:hipster` and `isrc:`; those, and years of songs, ask Spotify's Web API.
 - **Search**: Spotify-wide search. With Liked Songs or a playlist open, the search box searches inside that list instead.
 - **Playlist editor** and **Spotify playlists you made**: drag songs up or down to reorder them (saved to Spotify), add and remove songs, create, rename and delete playlists. Your own **SoundCloud playlists** can be reordered the same way.
 - **Up Next** and **Queue** windows show what plays next and the songs you queued. Both can be resized.
@@ -435,6 +469,8 @@ lipo -create voice-arm64 voice-x86_64 -output helpers/voice-mac && rm voice-arm6
 | `pandora.js`, `pandora-main.js` | Pandora: stations in the player, and Pandora's JSON API (login, Blowfish, playlists) in the main process |
 | `tunein.js`, `tunein-main.js` | TuneIn: stations and podcasts in the player, and TuneIn's directory in the main process |
 | `radio.js`, `radio-main.js` | Radio: stations in the player, and the Radio Browser client in the main process |
+| `api.js`, `api-main.js` | Local API: the player's answers, and the server on `127.0.0.1:8889` |
+| `mcp-main.js` | Local API for AI agents: the MCP server on `127.0.0.1:8889/mcp`, and the setups it copies |
 | `i18n.js`, `locales/` | The languages ([how to add one](#languages-and-translations)) |
 | `eq-frame.js` | The equalizer and the sound output, inside the player that makes the sound |
 | `versions.js` | The version history in the About window |
@@ -442,19 +478,20 @@ lipo -create voice-arm64 voice-x86_64 -output helpers/voice-mac && rm voice-arm6
 | `chat.js` | Song comments in IRC style (SoundCloud and YouTube Music) |
 | `downloads.js`, `import-dl.js` | Downloads (yt-dlp and ffmpeg) and playlist import |
 | `index.html`, `style.css` | Windows and theme |
-| `helpers/balance.cs` | The small Windows helper for left/right balance |
+| `windows-audio.js` | Windows: left/right balance, lower music while someone talks (through [koffi](https://koffi.dev)) |
 | `skin.js` | Classic Winamp skins (.wsz): reads them and dresses every window |
 | `link-watch.js` | Notices copied music links |
+| `search-commands.js` | Search commands (`artist:"Name"`, `year:1994`...) in every service |
 | `installer/` | WiX installer definition and build script |
 | `electron-builder.yml`, `scripts/vmp-sign.js` | Mac and Linux packaging, and castLabs signing for Mac ([docs/SIGNING.md](docs/SIGNING.md)) |
 | `.github/workflows/` | The GitHub Actions builds: the Windows MSI, and Mac and Linux |
-| `mac-linux.js`, `helpers/voice.swift` | Mac and Linux versions of what the Windows helpers do |
+| `mac-linux.js`, `helpers/voice.swift` | Mac and Linux versions of what `windows-audio.js` and the registry do on Windows |
 | `scripts/smoke-test.js`, `scripts/feature-test.js` | Start the Mac and Linux builds on GitHub and try their features |
 | `icons/` | App icons and the scripts that make them |
 
 ## Credits
 
-Electron ([castLabs build with Widevine](https://github.com/castlabs/electron-releases), MIT), [Butterchurn](https://github.com/jberg/butterchurn) and Butterchurn presets (MIT), [hls.js](https://github.com/video-dev/hls.js) (Apache 2.0), [LRCLIB](https://lrclib.net), [MusicBrainz](https://musicbrainz.org), Wikipedia, Deezer API, [Radio Browser](https://www.radio-browser.info/), [Last.fm API](https://www.last.fm/api). Downloads use [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense) and [FFmpeg](https://ffmpeg.org) (GPL), fetched on first use and not shipped with Soranix.
+Electron ([castLabs build with Widevine](https://github.com/castlabs/electron-releases), MIT), [Butterchurn](https://github.com/jberg/butterchurn) and Butterchurn presets (MIT), [hls.js](https://github.com/video-dev/hls.js) (Apache 2.0), [koffi](https://koffi.dev) (MIT), [LRCLIB](https://lrclib.net), [MusicBrainz](https://musicbrainz.org), Wikipedia, Deezer API, [Radio Browser](https://www.radio-browser.info/), [Last.fm API](https://www.last.fm/api). Downloads use [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense) and [FFmpeg](https://ffmpeg.org) (GPL), fetched on first use and not shipped with Soranix.
 
 Built-in skins: Classic (the default) in four colors, Bento Classified by [Victhor](https://victhor.deviantart.com/) and Nucleo NLog. All rights stay with their authors; see [skins/CREDITS.txt](skins/CREDITS.txt).
 

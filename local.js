@@ -268,6 +268,7 @@ function lfRenderTree() {
     ? LF_STATE.folders.map((f, i) => ['lf:dir:' + i, f.split(/[\\/]/).filter(Boolean).pop() || f, 0])
     : [['lf:add-folder', 'No folders yet — click Open folder', 0]];
   const nodes = [
+    ...sxTreeNodes(),
     ['grp', 'My music' + (n ? ` (${n})` : '')],
     ['lf:all', 'All songs'],
     ['lf:albums', 'Albums'],
@@ -386,12 +387,13 @@ function lfOpenNode(id, push = true) {
 }
 
 function lfSearch(q) {
-  const term = String(q || '').trim().toLowerCase();
-  if (!term) return lfOpenNode(LF_STATE.node || 'lf:all', false);
-  const rows = lfSortRows(LF_STATE.tracks.filter(t =>
+  const cmd = SEARCHCMD.parse(q), term = cmd.rest.toLowerCase();   // (artist:"Name", year:1994...: search-commands.js)
+  if (!term && !cmd.any) return lfOpenNode(LF_STATE.node || 'lf:all', false);
+  const kept = SEARCHCMD.keep(LF_STATE.tracks, cmd);
+  const rows = lfSortRows(kept.rows.filter(t =>
     t.title.toLowerCase().includes(term) || t.artist.toLowerCase().includes(term) ||
     t.album.toLowerCase().includes(term) || t.path.toLowerCase().includes(term)));
-  setView({ node: 'lf:search', kind: 'track', title: `Local search: ${q}`, sub: `${rows.length} matching songs`, rows, empty: `No local songs match "${q}".` }, true);
+  setView({ node: 'lf:search', kind: 'track', title: `Local search: ${q}`, sub: kept.unused.length ? SEARCHCMD.NOTE : `${rows.length} matching songs`, rows, empty: `No local songs match "${q}".` }, true);
 }
 
 async function lfAddFolder() {
