@@ -218,7 +218,7 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
       .filter(w => w && !w.classList.contains('hidden'))
       .sort((a, b) => (+b.style.zIndex || 0) - (+a.style.zIndex || 0));
     if (typeof MD !== 'undefined' && MD.fullscreen && typeof mdFullscreen === 'function') { mdFullscreen(null); return; }
-    if (open.length && open[0].dataset.win === 'lib' && document.querySelector('#libmain.sx-pane')) { window.sxLibPane(false); return; }
+    if (open.length && open[0].dataset.win === 'lib' && (l => l?.classList.contains('sx-pane') && !l.classList.contains('sx-split'))(document.querySelector('#libmain'))) { window.sxLibPane(false); return; }
     if (open.length && typeof showWin === 'function') { showWin(open[0].dataset.win, false); return; }
     window.Capacitor?.Plugins?.App?.minimizeApp();
   }
@@ -259,7 +259,27 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
   const lm = () => document.querySelector('#libmain');
   const showPane = on => lm()?.classList.toggle('sx-pane', on);
   window.sxLibPane = showPane;
+  // Room for both (a tablet, a phone on its side): the desktop's layout, the sections on the left and
+  // what's in them on the right. A button in the search bar goes back to one at a time.
+  const SPLIT_MIN = 600, SPLIT_KEY = 'sx-lib-split';
+  const layout = () => {
+    const m = lm(); if (!m) return;
+    const wide = (m.clientWidth || 0) >= SPLIT_MIN, on = wide && localStorage.getItem(SPLIT_KEY) !== '0';
+    m.classList.toggle('sx-split', on);
+    const b = document.querySelector('#sx-split');
+    if (b) { b.style.display = wide ? '' : 'none'; b.textContent = on ? '\u25A4' : '\u25A5'; b.title = on ? 'Sections one at a time' : 'Sections and their contents side by side'; }
+  };
   addEventListener('load', () => {
+    const bar = document.querySelector('#libmain .treecol');   // (not the search bar: the contents are hidden when it's one at a time)
+    if (bar) {
+      const b = document.createElement('button');
+      b.id = 'sx-split'; b.classList.add('btn', 'sm'); b.setAttribute('aria-label', 'Library layout');
+      b.addEventListener('click', () => { localStorage.setItem(SPLIT_KEY, lm().classList.contains('sx-split') ? '0' : '1'); layout(); });
+      bar.append(b);
+    }
+    layout();
+    addEventListener('resize', layout);
+    if (typeof ResizeObserver === 'function' && lm()) new ResizeObserver(layout).observe(lm());
     document.querySelector('#tree')?.addEventListener('click', e => {
       const n = e.target.closest('.node[data-id]');
       if (n && !/login/.test(n.dataset.id)) showPane(true);   // (sign-in entries open a dialog instead)
@@ -275,7 +295,7 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
       }).observe(bk, { attributes: true, attributeFilter: ['disabled'] });
       bk.dataset.sxEmpty = bk.disabled ? '1' : '0'; bk.disabled = false;
       bk.addEventListener('click', e => {
-        if (bk.dataset.sxEmpty === '1') { e.stopImmediatePropagation(); e.preventDefault(); showPane(false); }
+        if (bk.dataset.sxEmpty === '1' && !lm().classList.contains('sx-split')) { e.stopImmediatePropagation(); e.preventDefault(); showPane(false); }
       }, true);
     }
     // a search from anywhere shows its results

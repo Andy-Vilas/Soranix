@@ -15,12 +15,12 @@ function touchPage() {
     el('div', { id: 'w-pl', cls: 'win classic', attrs: { 'data-win': 'pl' } }, el('div', { cls: 'title' }),
       el('div', { id: 'pllist' }, el('div', { cls: 'plrow', attrs: { 'data-i': '0' } }, el('span', { cls: 't', text: '1. Song' })))),
     el('div', { id: 'w-lib', cls: 'win lib', attrs: { 'data-win': 'lib' } },
-      el('div', { id: 'libmain', cls: 'libmain' },
+      el('div', { id: 'libmain', cls: 'libmain' }, el('div', { cls: 'treecol' },
         el('div', { id: 'tree' },
           el('div', { cls: 'node', attrs: { 'data-id': 'search' } }, el('span', { text: 'Search' })),
           el('div', { cls: 'node', attrs: { 'data-id': 'login-sp' } }),
-          el('div', { cls: 'node', attrs: { 'data-id': 'pl:station1' } }))),
-      el('button', { id: 'lib-back' }), el('button', { id: 'b-search' }), el('input', { id: 'q' })),
+          el('div', { cls: 'node', attrs: { 'data-id': 'pl:station1' } })))),
+      el('div', { cls: 'searchbar' }, el('button', { id: 'lib-back' }), el('button', { id: 'b-search' }), el('input', { id: 'q' }))),
     el('div', { id: 'w-lyr', cls: 'win lib hidden', attrs: { 'data-win': 'lyr' } }),
     el('div', { cls: 'menu' }),
   );
@@ -228,6 +228,31 @@ test('library: ◀ with somewhere to go back to is the page\'s own', async () =>
   t.fire(bk, 'click');
   assert.equal(t.$('#libmain').classList.contains('sx-pane'), true);
   assert.deepEqual(pageBack, [1]);
+});
+
+test('library: with room, sections and their contents side by side; a button for one at a time', () => {
+  const t = touchPage(), lm = t.$('#libmain'), btn = () => t.$('#sx-split');
+  assert.equal(lm.classList.contains('sx-split'), false, 'a narrow window: one at a time');
+  assert.equal(btn().style.display, 'none', '...and no button');
+  lm.clientWidth = 900; t.p.fire('resize');
+  assert.equal(lm.classList.contains('sx-split'), true, 'room: both');
+  assert.equal(btn().style.display, '');
+  // (the button is under the sections: still there when only they show)
+  // a section tapped doesn't hide the list; Back and ◀ are the page's own
+  t.fire(t.$('#tree .node[data-id="search"] span'), 'click');
+  t.app.back();
+  assert.deepEqual(t.log, [['showWin', 'lib', false]], 'Back closes the library, not a pane');
+  const bk = t.$('#lib-back'), asked = [];
+  bk.addEventListener('click', () => asked.push(1));
+  bk.disabled = true; t.fire(bk, 'click');
+  assert.deepEqual(asked, [1], '◀ is the page\'s own');
+  // the button: one at a time, remembered; again: both
+  t.fire(btn(), 'click');
+  assert.equal(lm.classList.contains('sx-split'), false);
+  t.p.fire('resize');
+  assert.equal(lm.classList.contains('sx-split'), false, 'kept through a resize');
+  t.fire(btn(), 'click');
+  assert.equal(lm.classList.contains('sx-split'), true);
 });
 
 test('library: a search (its button, or Enter) shows its results', () => {
