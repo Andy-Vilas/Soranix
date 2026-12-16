@@ -70,6 +70,7 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
   for (const id of STACK) if (!L.order.includes(id)) L.order.push(id);
   const save = () => localStorage.setItem(KEY, JSON.stringify(L));
   const wide = () => innerWidth > innerHeight * 1.15;   // (landscape: two columns)
+  let libOpen = false;
   const shown = id => { const w = document.getElementById(id); return w && !w.classList.contains('hidden'); };
 
   function fit() {
@@ -107,13 +108,14 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
     const one = !sides.l.length || !sides.r.length;
     // a big window open (library, lyrics, MilkDrop...) covers the right half (android.css): a stack
     // of its own then goes to the left half, not the middle, where half of it would be under it
-    const big = [...document.querySelectorAll('.win.lib')].some(w => !w.classList.contains('hidden'));
+    const big = [...document.querySelectorAll('.win.lib')].some(w => w.id !== 'w-lib' && !w.classList.contains('hidden'));   // (the library isn't one: it goes under the stack)
     if (pl && pz) { pl.style.setProperty('--pz', z.toFixed(4)); pz.style.width = '275px'; }
     if (list && pl && shown('w-pl')) {
       const others = sides[sideOf('w-pl')].filter(id => id !== 'w-pl').reduce((h, id) => h + document.getElementById(id).offsetHeight, 0);
       const chrome = pl.offsetHeight - list.offsetHeight * z;
       list.style.height = Math.max(58, Math.floor((H - others - chrome) / z)) + 'px';
     }
+    let under = 0;   // (where the stacks end: the library starts there)
     for (const s of ['l', 'r']) {
       // (one stack: where it was put, L.alone: the middle at first; the left half if a big window
       //  covers the right)
@@ -124,7 +126,14 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
         w.style.setProperty('--sx-x', x + 'px'); w.style.setProperty('--sx-y', y + 'px');
         y += w.offsetHeight;
       }
+      under = Math.max(under, y);
     }
+    // the library: a whole screen, under the whole stack (android.css); opening it scrolls down to it,
+    // closing it (Now Playing, Back, x) scrolls back up to the player
+    const root = document.documentElement;
+    root.style.setProperty('--sx-lib-y', under + 'px'); root.style.setProperty('--sx-H', H + 'px');
+    const lib = document.getElementById('w-lib'), open = !!lib && !lib.classList.contains('hidden');
+    if (open !== libOpen) { libOpen = open; $('#desktop')?.scrollTo?.({ top: open ? under : 0, behavior: 'smooth' }); }
   }
   // ---- grab bars (height)
   function grips() {

@@ -25,7 +25,9 @@ function el(id, { h = 0, hidden = false, cls = '' } = {}) {
 // a tablet in landscape (1333 x 755): windows by id, and which are open
 function layoutPage(wins, { W = 1333, H = 755, layout } = {}) {
   const byId = Object.fromEntries(wins.map(w => [w.id, w]));
-  const root = { clientWidth: W, clientHeight: H, classList: { add() {}, toggle() {} }, style: { setProperty() {} } };
+  const rootProps = {}, scrolls = [];
+  const root = { clientWidth: W, clientHeight: H, classList: { add() {}, toggle() {} }, style: { setProperty: (k, v) => { rootProps[k] = v; } } };
+  byId.desktop = { scrollTo: o => scrolls.push(o) };
   class Navigator {}
   const p = page({ globals: {
     Navigator, navigator: new Navigator(), innerWidth: W, innerHeight: H,
@@ -49,7 +51,7 @@ function layoutPage(wins, { W = 1333, H = 755, layout } = {}) {
     p.fire('pointermove', { clientX: x, clientY: y, pointerType: 'touch' });
     p.fire('pointerup', { clientX: x, clientY: y, pointerType: 'touch' });
   };
-  return { fit: () => p.window.sxFit(), at, byId, drag, layout: () => JSON.parse(p.window.localStorage.getItem('sx-layout') || '{}') };
+  return { fit: () => p.window.sxFit(), at, byId, drag, rootProps, scrolls, layout: () => JSON.parse(p.window.localStorage.getItem('sx-layout') || '{}') };
 }
 
 const HALF = Math.round(1333 / 2);
@@ -91,7 +93,7 @@ test('landscape: the big window closed again: back to the middle', () => {
 });
 
 test('landscape: a one-half stack the user put on the right also moves left for a big window', () => {
-  const lib = el('w-lib', { cls: 'lib' });
+  const lib = el('w-lyr', { cls: 'lib' });
   const l = layoutPage([el('w-main', { h: 281 }), el('w-pl', { h: 300 }), lib], { layout: { side: { 'w-main': 'r' } } });
   l.fit();
   assert.deepEqual(l.at('w-main'), [0, 0], 'not under the library');
@@ -99,7 +101,7 @@ test('landscape: a one-half stack the user put on the right also moves left for 
 });
 
 test('landscape: both halves in use: a big window changes nothing (it covers the right half, as before)', () => {
-  const lib = el('w-lib', { cls: 'lib' });
+  const lib = el('w-lyr', { cls: 'lib' });
   const l = layoutPage([el('w-main', { h: 281 }), el('w-pl', { h: 400 }), lib]);
   l.fit();
   assert.deepEqual(l.at('w-main'), [0, 0]);
@@ -162,4 +164,28 @@ test('a lone window on the right goes left while a big window covers the right h
   md.classList.remove('hidden');
   l.fit();
   assert.deepEqual(l.at('w-main'), [0, 0]);
+});
+
+// The library, in landscape: a whole screen under the whole stack. You scroll down to it.
+test('landscape: the library sits under the whole stack, a screen tall; opening it scrolls down to it', () => {
+  const lib = el('w-lib', { cls: 'lib', hidden: true });
+  const l = layoutPage([el('w-main', { h: 281 }), el('w-eq', { h: 200 }), el('w-pl', { h: 755 }), lib]);
+  l.fit();
+  assert.equal(l.rootProps['--sx-lib-y'], '755px', 'under the taller half (the playlist\'s)');
+  assert.equal(l.rootProps['--sx-H'], '755px', 'a whole screen tall');
+  assert.equal(l.scrolls.length, 0, 'closed: nothing scrolls');
+  lib.classList.remove('hidden');
+  l.fit();
+  assert.equal(JSON.stringify(l.scrolls), JSON.stringify([{ top: 755, behavior: 'smooth' }]), 'opened: down to it');
+  l.fit();
+  assert.equal(l.scrolls.length, 1, 'not again for the same state');
+  lib.classList.add('hidden');
+  l.fit();
+  assert.equal(JSON.stringify(l.scrolls[1]), JSON.stringify({ top: 0, behavior: 'smooth' }), 'closed: back up to the player');
+});
+
+test('landscape: the library open doesn\'t move the stack (it isn\'t over the right half)', () => {
+  const l = layoutPage([el('w-main', { h: 281 }), el('w-pl', { hidden: true }), el('w-lib', { cls: 'lib' })]);
+  l.fit();
+  assert.deepEqual(l.at('w-main'), [MIDDLE, 0]);
 });
