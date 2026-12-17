@@ -23,7 +23,7 @@ function register(ipcMain, app) {
     if (login) return login;
     try {
       const j = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-      const raw = j.locked ? safeStorage.decryptStringAsync(Buffer.from(j.data, 'base64')) : j.data;
+      const raw = j.locked ? safeStorage.decryptString(Buffer.from(j.data, 'base64')) : j.data;
       login = JSON.parse(raw);
     } catch { login = null; }
     return login;
