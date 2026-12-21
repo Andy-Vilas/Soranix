@@ -186,7 +186,7 @@ test('a mouse click, or a click made by the page, isn\'t a tap', async () => {
   assert.deepEqual(plays, []);
 });
 
-test('Pandora: one tap on a station starts it and goes back to the player', async () => {
+test('Pandora: one tap on a station starts it, and the library stays open', async () => {
   const t = touchPage(), node = t.$('#tree .node[data-id="pl:station1"]');
   t.w.YT = { on: true, svc: 'pd' };
   const starts = [];
@@ -195,7 +195,7 @@ test('Pandora: one tap on a station starts it and goes back to the player', asyn
   t.fire(node, 'click', { isTrusted: true });
   await wait(60);
   assert.deepEqual(starts, [1], 'clicked again: the same as twice');
-  assert.deepEqual(t.log.pop(), ['showWin', 'lib', false]);
+  assert.ok(!t.log.some(c => c[0] === 'showWin' && c[1] === 'lib' && c[2] === false), 'the library is not closed');
 });
 
 // ======================================================================== the library, phone style
