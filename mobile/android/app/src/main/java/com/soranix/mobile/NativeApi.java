@@ -29,10 +29,8 @@ final class NativeApi {
     /** What this needs of the app around it (the page host, or Capacitor while it is still there). */
     interface Env {
         Context context();
-        /** The screen, while there is one (the hidden pages go behind the player on it). */
-        android.app.Activity activity();
-        /** The player page's web view. */
-        android.webkit.WebView page();
+        /** The open screen's layout, or null: a hidden page to sign in is put on it. */
+        android.widget.FrameLayout screen();
         /** Something Android tells the page (a SoranixNative event). */
         void emit(String event, JSONObject data);
         void onUi(Runnable r);
@@ -84,8 +82,14 @@ final class NativeApi {
     }
     private final java.util.Map<String, Call> waiting = new java.util.concurrent.ConcurrentHashMap<>();
 
+    /** (for the tests) */
+    HiddenWebs hiddenPages() { return hidden(); }
+
+    /** The screen is going: a hidden page on it goes back to running unseen. */
+    void hiddenPagesOffScreen() { if (hidden != null) hidden.takeOffScreen(); }
+
     private HiddenWebs hidden() {
-        if (hidden == null) hidden = new HiddenWebs(env.activity(), env.page(), new HiddenWebs.Events() {
+        if (hidden == null) hidden = new HiddenWebs(env.context(), env::screen, new HiddenWebs.Events() {
             @Override public void nav(String name, String url, boolean loaded) {
                 Json e = new Json(); e.put("name", name); e.put("url", url); e.put("loaded", loaded);
                 env.emit("hiddenNav", e);

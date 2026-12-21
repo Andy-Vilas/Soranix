@@ -1,13 +1,15 @@
 package com.soranix.mobile;
 
 import android.annotation.SuppressLint;
-import android.app.Activity;
+import android.content.Context;
+import android.content.MutableContextWrapper;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
@@ -24,6 +26,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * The hidden web pages Soranix steers, as the desktop app does with its hidden windows: Spotify's
@@ -36,9 +39,10 @@ import java.util.UUID;
 final class HiddenWebs {
     interface Events { void nav(String name, String url, boolean loaded); void answer(String id, String json); void audio(String name, String data); }
 
-    private final Activity activity;
-    private final WebView main;
+    private final Context context;
+    private final Supplier<FrameLayout> screen;
     private final Events events;
+    private final Map<String, MutableContextWrapper> contexts = new HashMap<>();
     private final Map<String, WebView> views = new HashMap<>();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final java.util.Set<String> shown = java.util.Collections.synchronizedSet(new HashSet<>());
@@ -46,8 +50,9 @@ final class HiddenWebs {
     private static final java.util.regex.Pattern NOT_NEEDED = java.util.regex.Pattern.compile(
             "doubleclick\\.net|googlesyndication\\.com|googleadservices\\.com|google-analytics\\.com|googletagmanager\\.com|/pagead/|/ptracking|/api/stats/(ads|qoe|atr)|/youtubei/v1/log_event|play\\.google\\.com/log");
 
-    HiddenWebs(Activity activity, WebView main, Events events) {
-        this.activity = activity; this.main = main; this.events = events;
+    /** context: the app's; screen: the open screen's layout (where a page is put to sign in), or null. */
+    HiddenWebs(Context context, Supplier<FrameLayout> screen, Events events) {
+        this.context = context; this.screen = screen; this.events = events;
     }
 
     /** The view called name: made on first use (its start script added), loading url. */
@@ -55,7 +60,9 @@ final class HiddenWebs {
     WebView open(String name, String url, String userAgent, String startScript) {
         WebView w = views.get(name);
         if (w != null) return w;
-        w = new WebView(activity);
+        MutableContextWrapper wrapper = new MutableContextWrapper(context);   // (the screen's, while it shows the page: sign-in needs it)
+        contexts.put(name, wrapper);
+        w = new WebView(wrapper);
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -105,18 +112,9 @@ final class HiddenWebs {
                 return null;
             }
         });
-        // behind the player: it runs and plays, but the player covers it
-        // (the same place as the player, inside the status and gesture bars; see-through until
-        //  it's brought to the front, so nothing of it shows around the player's edges)
-        ViewGroup parent = (ViewGroup) main.getParent();
-        ViewGroup.LayoutParams lp = main.getLayoutParams() instanceof ViewGroup.MarginLayoutParams
-                ? new ViewGroup.MarginLayoutParams((ViewGroup.MarginLayoutParams) main.getLayoutParams())
-                : new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        // (no window of its own: it runs and plays unseen; only signing in puts it on the screen, show())
         w.setAlpha(0f);
-        // not drawn at all while hidden: a see-through page is still painted every frame (on a
-        // small tablet, that was most of the processor); the music and scripts go on
         w.setVisibility(View.INVISIBLE);
-        parent.addView(w, 0, lp);
         views.put(name, view);
         w.loadUrl(url);
         return w;
@@ -162,29 +160,38 @@ final class HiddenWebs {
 
     void load(String name, String url) { WebView w = views.get(name); if (w != null) w.loadUrl(url); }
 
-    /** In front (to sign in), or back behind the player. */
+    /** On the screen in front of the player (to sign in), or away again (it goes on running unseen). */
     void show(String name, boolean on) {
         WebView w = views.get(name);
         if (w == null) return;
-        if (on) { shown.add(name); w.setVisibility(View.VISIBLE); w.setAlpha(1f); w.bringToFront(); w.requestFocus(); }
-        else {
+        FrameLayout root = screen.get();
+        if (on) {
+            shown.add(name);
+            if (root == null) { android.util.Log.w("Soranix", "hidden page " + name + " to be shown, and no screen is open"); return; }
+            contexts.get(name).setBaseContext(root.getContext());
+            w.setVisibility(View.VISIBLE); w.setAlpha(1f);
+            if (w.getParent() != null) ((ViewGroup) w.getParent()).removeView(w);
+            root.addView(w, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            w.requestFocus();
+        } else {
             shown.remove(name);
+            if (w.getParent() != null) ((ViewGroup) w.getParent()).removeView(w);
+            contexts.get(name).setBaseContext(context);
             w.setAlpha(0f);
             w.setVisibility(View.INVISIBLE);
-            ViewGroup parent = (ViewGroup) w.getParent();
-            ViewGroup.LayoutParams lp = w.getLayoutParams();
-            parent.removeView(w);
-            parent.addView(w, 0, lp);
-            main.requestFocus();
         }
     }
+
+    /** The screen is closing: a page on it goes back to running unseen. */
+    void takeOffScreen() { for (String n : new java.util.ArrayList<>(shown)) show(n, false); }
 
     void closeAll() { for (String n : new java.util.ArrayList<>(views.keySet())) close(n); }
 
     void close(String name) {
         WebView w = views.remove(name);
         if (w == null) return;
-        ((ViewGroup) w.getParent()).removeView(w);
+        if (w.getParent() != null) ((ViewGroup) w.getParent()).removeView(w);
+        contexts.remove(name);
         w.destroy();
     }
 

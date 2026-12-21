@@ -75,8 +75,7 @@ public class NativeApiTest {
         activity.setContentView(parent);
         api = new NativeApi(new NativeApi.Env() {
             @Override public android.content.Context context() { return activity; }
-            @Override public android.app.Activity activity() { return activity; }
-            @Override public WebView page() { return main; }
+            @Override public FrameLayout screen() { return parent; }
             @Override public void emit(String event, JSONObject data) { events.add(new Event(event, Json.from(data))); }
             @Override public void onUi(Runnable r) { activity.runOnUiThread(r); }
             @Override public boolean granted(String alias) { return granted.contains(alias); }
@@ -326,10 +325,7 @@ public class NativeApiTest {
 
     // ---------------------------------------------------------------- the hidden pages
 
-    WebView hiddenView() {
-        for (int i = 0; i < parent.getChildCount(); i++) if (parent.getChildAt(i) != main) return (WebView) parent.getChildAt(i);
-        return null;
-    }
+    WebView hiddenView() { return api.hiddenPages().get("ytm"); }
 
     @Test public void aHiddenPageOpenedRunAndClosed() throws Exception {
         TCall open = call("hiddenOpen", "name", "ytm", "url", "https://music.youtube.com/", "ua", "", "start", "");
