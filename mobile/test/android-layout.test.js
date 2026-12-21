@@ -218,6 +218,7 @@ test('portrait (a phone, a tablet upright): one column; a window opening scrolls
 test('the player\'s resize grip is not there on Android: the layout decides its size', () => {
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'web', 'android.css'), 'utf8');
   assert.match(css, /html\.android \.maingrip\s*\{\s*display:\s*none/);
+});
 
 // (the D of the player's O A I D V strip is Double size: it set the zoom to a third of what the layout gives it)
 test('the desktop\'s zoom (Double size, the Size menu) does nothing on Android: the layout lays out again', () => {
