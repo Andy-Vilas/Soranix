@@ -31,7 +31,7 @@ const YM = {
       color: #d8dce4 !important;
     }
     #lyr-text .lyr-line.on {
-      color: #FFCC00 !important;
+      color: var(--ym-accent, #FFCC00) !important;
       text-shadow: 0 0 6px rgba(255, 204, 0, 0.35);
     }
     #lyr-text .lyr-line .w {
@@ -40,8 +40,8 @@ const YM = {
       background: none !important;
     }
     #lyr-text .lyr-line.on .w {
-      color: #FFCC00 !important;
-      -webkit-text-fill-color: #FFCC00 !important;
+      color: var(--ym-accent, #FFCC00) !important;
+      -webkit-text-fill-color: var(--ym-accent, #FFCC00) !important;
     }
   `;
   document.head.appendChild(st);
@@ -442,13 +442,13 @@ setTimeout(async () => {
       pre: 'ym:',
       row: 'ym',
       cls: 'svc-ym',
-      color: '#FFCC00',
+      color: 'var(--ym-accent, #FFCC00)',
       hue: 48,
       volFrom: 48,
       volTo: 28,
       snap: true,
       logo: 'ndLogo2',
-      logoColor: '#FFCC00',
+      logoColor: 'var(--ym-accent, #FFCC00)',
       queue: 'myQueueYM',
       liked: 'Liked songs',
       edit: false,
@@ -479,9 +479,9 @@ setTimeout(async () => {
     #tog-rep.on i,
     #tog-eq.on i,
     #tog-pl.on i {
-      background: #FFCC00 !important;
-      background-color: #FFCC00 !important;
-      box-shadow: 0 0 5px #FFCC00, inset 0 0 2px #fff !important;
+      background: var(--ym-accent, #FFCC00) !important;
+      background-color: var(--ym-accent, #FFCC00) !important;
+      box-shadow: 0 0 5px var(--ym-accent, #FFCC00), inset 0 0 2px #fff !important;
       border-color: #ffe066 !important;
     }
   `;
@@ -544,7 +544,7 @@ setTimeout(async () => {
       box-shadow: inset 1px 1px 0 #8a909c, inset -1px -1px 0 #ffffff;
     }
     #ym-main-heart.liked svg {
-      fill: #FFCC00 !important;
+      fill: var(--ym-accent, #FFCC00) !important;
       stroke: #4d3800 !important;
       filter: drop-shadow(0 0 2px rgba(255, 204, 0, 0.9));
     }
@@ -774,8 +774,8 @@ async function ymFallbackLyrics(t) {
       user-select: none;
     }
     #w-ymwave .led-btn.on i {
-      background: #FFCC00 !important;
-      box-shadow: 0 0 4px #FFCC00 !important;
+      background: var(--ym-accent, #FFCC00) !important;
+      box-shadow: 0 0 4px var(--ym-accent, #FFCC00) !important;
     }
     #w-ymwave .ym-w-foot {
       display: flex;
@@ -1091,3 +1091,5 @@ window.ymOpenWaveSettings = async function ymOpenWaveSettings() {
 (function(){if(window.__ymReopenWaveFix)return;window.__ymReopenWaveFix=1;document.addEventListener('click',e=>{const b=e.target.closest('button,.btn');if(!b)return;const t=(b.textContent||'').trim();if(t.includes('Wave settings')||t.includes('Wave settings')){setTimeout(()=>{const w=document.getElementById('w-ymwave');if(!w)return;w.classList.remove('hidden');w.style.removeProperty('display');w.classList.add('open','dlg','dlg-back','dlg-float');if(typeof reportShape==='function')reportShape()},50)}},true)})();
 (function(){if(window.__ymI18nPatch)return;window.__ymI18nPatch=1;const t=s=>window.I18n?.t(s)||s;setInterval(()=>{document.querySelectorAll('#w-ymwave .ym-w-label,#w-ymwave .led-btn span,#w-ymwave .btn,#ym-wave-cfg-btn').forEach(el=>{const raw=el.dataset.ymRaw||(el.dataset.ymRaw=el.textContent.trim());const tr=t(raw);if(el.textContent!==tr)el.textContent=tr});const wt=document.querySelector('#w-ymwave .tname');if(wt){const tr=t('My Wave').toUpperCase();if(wt.textContent!==tr)wt.textContent=tr}},400)})();
 (function(){if(window.__ymTreeI18n)return;window.__ymTreeI18n=1;const t=s=>window.I18n?.t(s)||s;setInterval(()=>{document.querySelectorAll('.tnode,[data-node]').forEach(el=>{const k=el.dataset.node;if(['ymwave','ymartists','ymalbums','ytliked'].includes(k)){const map={ymwave:'My Wave',ymartists:'Favorite artists',ymalbums:'Favorite albums',ytliked:'Liked songs'};const tr=t(map[k]);if(el.textContent.trim()!==tr)el.textContent=tr}});const hb=document.getElementById('ym-heart-btn');if(hb&&hb.title){const raw=hb.dataset.rawTitle||(hb.dataset.rawTitle=hb.title);const tr=t(raw);if(hb.title!==tr)hb.title=tr}},400)})();
+(function(){if(window.__ymScopeColors)return;window.__ymScopeColors=1;const sync=()=>{const on=!!(typeof YT==='object'&&YT&&YT.on&&YT.svc==='ym');document.documentElement.style.setProperty('--ym-accent',on?'#FFCC00':'');document.documentElement.classList.toggle('ym-active',on)};sync();setInterval(sync,250);const st=document.createElement('style');st.id='ym-color-scope-guard';st.textContent='html:not(.ym-active) #ym-lyrics-contrast-fix,html:not(.ym-active) #ym-led-fix{display:none!important}html:not(.ym-active) .lyr-line,html:not(.ym-active) .lyr-line .w{color:revert!important;-webkit-text-fill-color:revert!important;background-image:revert!important}';document.head.appendChild(st);const toggleSheets=()=>{const on=document.documentElement.classList.contains('ym-active');['ym-lyrics-contrast-fix','ym-led-fix'].forEach(id=>{const el=document.getElementById(id);if(el)el.disabled=!on})};setInterval(toggleSheets,250)})();
+(function(){if(window.__ymStrictSheetGate)return;window.__ymStrictSheetGate=1;const apply=()=>{const on=!!(typeof YT==='object'&&YT&&YT.on&&YT.svc==='ym');document.querySelectorAll('style').forEach(st=>{if(st.id==='ym-color-scope-guard'||st.id==='ym-wave-resize-css-v4')return;const txt=st.textContent||'';if(txt.includes('.led-btn')||txt.includes('.lyr-line')||txt.includes('--ym-accent')){st.disabled=!on}});if(!on){document.querySelectorAll('.led-btn i, .led-btn.on i').forEach(i=>{i.style.removeProperty('background');i.style.removeProperty('background-color');i.style.removeProperty('box-shadow');i.style.removeProperty('filter')})}};apply();setInterval(apply,200)})();
