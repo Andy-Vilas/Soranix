@@ -101,3 +101,8 @@ html.android body.skinned.sk-gen .win.lib > .title, html.android body.skinned.sk
   background: var(--sc-gTLi) left top no-repeat, var(--sc-gTRi) right top no-repeat, var(--sc-gTFi) 0 0 repeat-x; }
 html.android body.skinned.sk-gen .win.lib > .title .tname, html.android body.skinned.sk-gen .classic:is(#w-eq, #w-qu, #w-vz) .title .tname {
   background: var(--sc-gTLEi) left top no-repeat, var(--sc-gTREi) right top no-repeat, var(--sc-gTCi) 0 0 repeat-x; }
+
+/* The player's size is the layout's: half the screen's width in landscape, the full width otherwise (android.js, fit).
+   The corner grip that resizes the player on the desktop would only leave it small beside the windows, saved as the
+   zoom, until the next layout */
+html.android .maingrip { display: none !important; }

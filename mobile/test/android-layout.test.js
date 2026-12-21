@@ -213,3 +213,9 @@ test('portrait (a phone, a tablet upright): one column; a window opening scrolls
   assert.equal(jl(l.scrolls), jl([{ top: 681, behavior: 'smooth' }]));
   assert.equal(l.props('w-main')['--sx-x'], undefined, 'no halves');
 });
+
+// (a tap on the player's corner shrank it to a corner of the screen, and it stayed that way)
+test('the player\'s resize grip is not there on Android: the layout decides its size', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'web', 'android.css'), 'utf8');
+  assert.match(css, /html\.android \.maingrip\s*\{\s*display:\s*none/);
+});
