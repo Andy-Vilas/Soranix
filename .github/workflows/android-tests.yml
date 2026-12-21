@@ -61,10 +61,6 @@ jobs:
           key: robolectric-${{ hashFiles('mobile/android/app/build.gradle') }}
           restore-keys: robolectric-
 
-      - name: Install (Capacitor)
-        working-directory: mobile
-        run: npm ci
-
       - name: JavaScript tests (with coverage)
         working-directory: mobile
         run: |
@@ -73,9 +69,9 @@ jobs:
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=lcov --test-reporter-destination=lcov.info "test/*.test.js"
 
-      - name: The page and Capacitor into the Android project
+      - name: The page into the Android project
         working-directory: mobile
-        run: node sync-web.js && npx cap sync android
+        run: node sync-web.js
 
       - name: Java tests, and the app built
         working-directory: mobile/android

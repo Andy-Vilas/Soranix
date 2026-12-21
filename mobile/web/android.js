@@ -40,9 +40,29 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
     setCameraActive() {}, setMicrophoneActive() {},
   };
   Object.defineProperty(Navigator.prototype, 'mediaSession', { get: () => ms, configurable: true });
+  // "Play" (a headphone or car button, the lock screen) with nothing loaded in the player: the app has
+  // come back from nothing (Android closed it, and the button woke it), and the player's own play has
+  // nothing to play. As a music app does, it starts what was playing last: the first of Recent. The
+  // player may still be starting (Pandora's login, Spotify's player): asked again until it is, for a
+  // minute at most. Another service: the page switches to it and plays when ready.
+  async function resumeLast() {
+    const ask = window.remoteCommand;
+    if (!ask) return false;
+    const item = (await ask('recent'))?.items?.[0];
+    if (!item) return false;
+    const every = window.sxResumeEveryMs || 500;
+    for (let i = 0; i < 60; i++) {
+      const r = await ask('play_item', { item });
+      if (r?.error !== 'player_not_ready') return !r?.error || !!r?.switching;
+      await new Promise(res => setTimeout(res, every));
+    }
+    return false;
+  }
+  window.sxResumeLast = resumeLast;
   addEventListener('load', () => N()?.addListener('media', e => {
     const a = e.action;
-    if (a === 'seekto') handlers.seekto?.({ action: a, seekTime: (e.seekMs || 0) / 1000 });
+    if (a === 'play' && !meta?.title) resumeLast().catch(err => sxWarn('could not resume the last song', err));
+    else if (a === 'seekto') handlers.seekto?.({ action: a, seekTime: (e.seekMs || 0) / 1000 });
     else handlers[a]?.({ action: a });
   }));
 })();

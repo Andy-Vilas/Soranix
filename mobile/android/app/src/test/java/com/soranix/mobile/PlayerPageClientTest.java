@@ -12,7 +12,9 @@ import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 
-import com.getcapacitor.Bridge;
+import androidx.webkit.WebViewAssetLoader;
+
+import android.webkit.WebResourceResponse;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -32,16 +34,20 @@ import java.util.Map;
 public class PlayerPageClientTest {
     WebView view;
     final List<String> loads = new ArrayList<>();   // (every page the web view was asked to load)
-    Bridge bridge;
+    PageBridge bridge;
     PlayerPageClient client;
     int startedAgain;
+    final List<String> askedFor = new ArrayList<>();       // (the app's files the page asked for)
+    final List<Uri> outside = new ArrayList<>();           // (addresses sent to the phone's browser)
 
     @Before public void setUp() {
         Activity a = Robolectric.buildActivity(Activity.class).setup().get();
         view = new WebView(a) { @Override public void loadUrl(String u) { loads.add(u); } };
         a.setContentView(view);   // (on screen, as the player's page is: a view's posts wait until then)
-        bridge = mock(Bridge.class);
-        client = new PlayerPageClient(bridge, new PageRetry(), () -> startedAgain++);
+        bridge = new PageBridge(js -> { }, (p, m, args, r) -> { });
+        WebViewAssetLoader files = new WebViewAssetLoader.Builder().setDomain("127.0.0.1")
+                .addPathHandler("/", path -> { askedFor.add(path); return new WebResourceResponse("text/plain", "utf-8", new java.io.ByteArrayInputStream(path.getBytes())); }).build();
+        client = new PlayerPageClient(files, bridge, new PageRetry(), () -> startedAgain++, outside::add);
     }
     void idle(long ms) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms)); }
 
@@ -69,13 +75,59 @@ public class PlayerPageClientTest {
         assertEquals("the app's own page, with the code", List.of("https://127.0.0.1/?code=AQB&state=x"), loads);
     }
 
-    @Test public void otherNavigationIsCapacitorsAsBefore() {
-        when(bridge.launchIntent(any())).thenReturn(false);
-        assertFalse("a link, not a redirect", client.shouldOverrideUrlLoading(view, request("https://127.0.0.1/?code=x", true, false)));
-        assertFalse("another site's redirect", client.shouldOverrideUrlLoading(view, request("https://accounts.spotify.com/x", true, true)));
-        assertFalse("not the page itself", client.shouldOverrideUrlLoading(view, request("https://127.0.0.1/x", false, true)));
+    @Test public void thePlayerPageItselfAndSpotifysSignInStayInTheWebView() {
+        assertFalse("a link in the page", client.shouldOverrideUrlLoading(view, request("https://127.0.0.1/?code=x", true, false)));
+        assertFalse("Spotify's sign-in", client.shouldOverrideUrlLoading(view, request("https://accounts.spotify.com/authorize?x=1", true, true)));
+        assertFalse("Spotify's challenge", client.shouldOverrideUrlLoading(view, request("https://challenge.spotify.com/c", true, false)));
+        assertFalse("Spotify's site", client.shouldOverrideUrlLoading(view, request("https://www.spotify.com/account", true, false)));
+        assertFalse("not the page itself: a frame inside it", client.shouldOverrideUrlLoading(view, request("https://elsewhere.test/frame", false, true)));
         idle(10);
         assertEquals(List.of(), loads);
+        assertEquals(List.of(), outside);
+    }
+
+    @Test public void anyOtherWebAddressOpensInThePhonesBrowser() {
+        assertTrue(client.shouldOverrideUrlLoading(view, request("https://skins.webamp.org/", true, false)));
+        assertTrue("a page opened by window.open", client.shouldOverrideUrlLoading(view, request("https://github.com/mixooo/Soranix/releases", true, false)));
+        assertTrue(client.shouldOverrideUrlLoading(view, request("http://plain.test/", true, false)));
+        assertTrue("a look-alike of a site that stays", client.shouldOverrideUrlLoading(view, request("https://accounts.spotify.com.evil.test/", true, false)));
+        assertTrue("not over plain http", client.shouldOverrideUrlLoading(view, request("http://accounts.spotify.com/", true, false)));
+        assertEquals(List.of("https://skins.webamp.org/", "https://github.com/mixooo/Soranix/releases", "http://plain.test/",
+                "https://accounts.spotify.com.evil.test/", "http://accounts.spotify.com/"), outside.stream().map(Uri::toString).collect(java.util.stream.Collectors.toList()));
+    }
+
+    @Test public void mailAndPhoneLinksGoToTheirApps_otherSchemesAreDropped() {
+        assertTrue(client.shouldOverrideUrlLoading(view, request("mailto:someone@example.test", true, false)));
+        assertTrue(client.shouldOverrideUrlLoading(view, request("tel:5551234", true, false)));
+        assertTrue("cancelled, not opened", client.shouldOverrideUrlLoading(view, request("intent://x#Intent;end", true, false)));
+        assertTrue(client.shouldOverrideUrlLoading(view, request("javascript:alert(1)", true, false)));
+        assertEquals(2, outside.size());
+    }
+
+    // ---------------------------------------------------------------- the app's files
+
+    @Test public void theRootIsTheIndexAndEverythingElseItsOwnFile() {
+        assertNotNull(client.shouldInterceptRequest(view, request("https://127.0.0.1/", true, false)));
+        assertNotNull(client.shouldInterceptRequest(view, request("https://127.0.0.1/?code=abc", true, false)));
+        assertNotNull(client.shouldInterceptRequest(view, request("https://127.0.0.1/app.js", false, false)));
+        assertNotNull(client.shouldInterceptRequest(view, request("https://127.0.0.1/skins/list.json", false, false)));
+        assertEquals(List.of("index.html", "index.html", "app.js", "skins/list.json"), askedFor);
+    }
+
+    @Test public void otherSitesAreNotTheAppsToServe() {
+        assertNull(client.shouldInterceptRequest(view, request("https://open.spotify.com/", true, false)));
+        assertNull(client.shouldInterceptRequest(view, request("https://127.0.0.1.evil.test/app.js", false, false)));
+        assertEquals(List.of(), askedFor);
+    }
+
+    // ---------------------------------------------------------------- a new document
+
+    @Test public void aNewPageForgetsWhatTheOldOneListenedTo() {
+        bridge.listen("App", "backButton");
+        client.onPageStarted(view, "https://accounts.spotify.com/", null);
+        assertTrue("another site's page isn't the player page", bridge.listening("App", "backButton"));
+        client.onPageStarted(view, "https://127.0.0.1/", null);
+        assertFalse(bridge.listening("App", "backButton"));
     }
 
     // ---------------------------------------------------------------- a page that failed to load

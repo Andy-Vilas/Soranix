@@ -41,7 +41,7 @@ public class HiddenWebsTest {
         main = new WebView(activity);
         parent.addView(main);
         activity.setContentView(parent);
-        webs = new HiddenWebs(activity, main, new HiddenWebs.Events() {
+        webs = new HiddenWebs(activity, () -> parent, new HiddenWebs.Events() {
             @Override public void nav(String name, String url, boolean loaded) { news.add("nav " + name + " " + url + " " + loaded); }
             @Override public void answer(String id, String json) { news.add("answer " + id + " " + json); }
             @Override public void audio(String name, String data) { news.add("audio " + name + " " + data); }
@@ -65,7 +65,7 @@ public class HiddenWebsTest {
         WebView w = webs.open("ytm", "https://music.youtube.com/", "Mozilla/5.0 (X11; Linux aarch64) Chrome/158.0.0.0", "");
         assertSame(w, webs.open("ytm", "https://elsewhere.test/", "", ""));
         assertEquals("https://music.youtube.com/", shadowOf(w).getLastLoadedUrl());
-        assertSame("behind the player", w, parent.getChildAt(0));
+        assertNull("no window of its own: it runs unseen", w.getParent());
         assertEquals(View.INVISIBLE, w.getVisibility());
         assertEquals(0f, w.getAlpha(), 0);
         assertTrue(w.getSettings().getJavaScriptEnabled());
@@ -114,11 +114,34 @@ public class HiddenWebsTest {
         webs.show("ytm", true);
         assertEquals(View.VISIBLE, w.getVisibility());
         assertEquals(1f, w.getAlpha(), 0);
-        assertSame("in front", w, parent.getChildAt(parent.getChildCount() - 1));
+        assertSame("on the screen, in front of the player", w, parent.getChildAt(parent.getChildCount() - 1));
         webs.show("ytm", false);
         assertEquals(View.INVISIBLE, w.getVisibility());
-        assertSame("behind the player again", w, parent.getChildAt(0));
+        assertNull("off the screen, running unseen again", w.getParent());
         webs.show("nothing", true);   // (no such page: nothing happens)
+    }
+
+    @Test public void thePageSignedInToGoesBackToRunningUnseenWhenTheScreenGoes() {
+        WebView w = webs.open("ytm", "https://music.youtube.com/", "", "");
+        webs.show("ytm", true);
+        assertNotNull(w.getParent());
+        webs.takeOffScreen();
+        assertNull(w.getParent());
+        assertEquals(View.INVISIBLE, w.getVisibility());
+        assertNotNull("still open", webs.get("ytm"));
+    }
+
+    @Test public void shownWithNoScreenWaitsButLoadsEverything() {
+        HiddenWebs none = new HiddenWebs(activity, () -> null, new HiddenWebs.Events() {
+            @Override public void nav(String name, String url, boolean loaded) { }
+            @Override public void answer(String id, String json) { }
+            @Override public void audio(String name, String data) { }
+        });
+        WebView w = none.open("ytm", "https://music.youtube.com/", "", "");
+        none.show("ytm", true);
+        assertNull("nowhere to put it", w.getParent());
+        assertEquals(View.INVISIBLE, w.getVisibility());
+        assertNull("it loads everything for the sign-in when it does get shown", client(w).shouldInterceptRequest(w, request("https://i.ytimg.com/vi/x/hq.jpg", false, null)));
     }
 
     @Test public void aPageAndroidStoppedIsDroppedNotTheApp() {
@@ -134,6 +157,8 @@ public class HiddenWebsTest {
         webs.close("ytm");
         assertNull(webs.get("ytm"));
         assertNull(a.getParent());
+        webs.show("spw", true);
+        assertNotNull(b.getParent());
         webs.closeAll();
         assertNull(webs.get("spw"));
         assertNull(b.getParent());

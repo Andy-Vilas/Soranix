@@ -38,7 +38,7 @@ public class PlaybackServiceTest {
         PlaybackService.session = null; PlaybackService.instance = null;
         PlaybackService.listener = (action, ms) -> heard.add(action + (ms != 0 ? ":" + ms : ""));
     }
-    @After public void tearDown() { if (PlaybackService.session != null) PlaybackService.session.release(); PlaybackService.session = null; PlaybackService.instance = null; }
+    @After public void tearDown() { PageHost.forgetForTests(); if (PlaybackService.session != null) PlaybackService.session.release(); PlaybackService.session = null; PlaybackService.instance = null; }
 
     void idle() { shadowOf(Looper.getMainLooper()).idle(); }
 
@@ -151,5 +151,63 @@ public class PlaybackServiceTest {
     @Test public void onlyHttpsCoversAreFetched() {
         PlaybackService.update(app, "A", "B", "", "http://plain.test/a.jpg", true, 0, 9000);
         assertNull(PlaybackService.metadata().getBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART));
+    }
+
+    // ---------------------------------------------------------------- a button with no page (the process had just begun)
+
+    static Intent button(int keyCode) {
+        return new Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, keyCode));
+    }
+
+    ServiceController<PlaybackService> startedByAButton(int keyCode) {
+        PageHost.forgetForTests();   // (no page: the process has just begun)
+        PlaybackService.update(app, "", "", "", "", false, 0, 0);   // (nothing playing: the earlier tests' song isn't)
+        if (PlaybackService.session != null) PlaybackService.session.release();
+        PlaybackService.session = null;
+        return Robolectric.buildService(PlaybackService.class, button(keyCode)).create().startCommand(0, 1);
+    }
+
+    @Test public void aButtonWithNoPageMakesThePageAndWaitsForItToListen() {
+        startedByAButton(android.view.KeyEvent.KEYCODE_MEDIA_PLAY);
+        PlaybackService.BUTTONS.onPlay();   // (Android hands the button to the session's callback; Robolectric has no media system to do it)
+        idle();
+        PageHost host = PageHost.peek();
+        assertNotNull("the service made the page", host);
+        assertNull("nobody to tell yet", shadowOf(host.page()).getLastEvaluatedJavascript());
+        host.bridge.listen("SoranixNative", "media");   // (the page loaded and listens)
+        idle();
+        String js = shadowOf(host.page()).getLastEvaluatedJavascript();
+        assertNotNull("the button reaches the page that came up for it", js);
+        assertTrue(js, js.contains("\\\"action\\\":\\\"play\\\""));
+    }
+
+    @Test public void startedByAButtonTheServiceWaitsForThePageBeforeLettingGo() {
+        ServiceController<PlaybackService> sc = startedByAButton(android.view.KeyEvent.KEYCODE_MEDIA_PLAY);
+        ShadowService s = shadowOf(sc.get());
+        idle();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(25));
+        assertFalse("the page is still loading: not let go", s.isStoppedBySelf());
+        assertNotNull("in Android's media place meanwhile", s.getLastForegroundNotification());
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10));
+        assertTrue("nothing started to play: let go (no notification for nothing)", s.isStoppedBySelf());
+    }
+
+    @Test public void ifThePageStartsPlayingTheServiceStays() {
+        ServiceController<PlaybackService> sc = startedByAButton(android.view.KeyEvent.KEYCODE_MEDIA_PLAY);
+        ShadowService s = shadowOf(sc.get());
+        idle();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10));
+        PlaybackService.update(app, "Feeling Good", "Nina Simone", "", "", true, 0, 177000);   // (the page: it plays)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(20));
+        assertFalse(s.isStoppedBySelf());
+    }
+
+    @Test public void aFreshSessionAnswersTheButtonsFromTheStart() {
+        PlaybackService.ensureSession(app);
+        assertEquals("paused, with every button on offer", PlaybackStateCompat.STATE_PAUSED, PlaybackService.session.getController().getPlaybackState().getState());
+        long actions = PlaybackService.session.getController().getPlaybackState().getActions();
+        assertTrue((actions & PlaybackStateCompat.ACTION_PLAY) != 0);
+        assertTrue((actions & PlaybackStateCompat.ACTION_PLAY_PAUSE) != 0);
+        assertTrue((actions & PlaybackStateCompat.ACTION_SKIP_TO_NEXT) != 0);
     }
 }

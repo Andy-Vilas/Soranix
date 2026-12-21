@@ -1,20 +1,13 @@
 package com.soranix.mobile;
 
 import android.content.Context;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
-
-import com.getcapacitor.JSObject;
-import com.getcapacitor.Plugin;
-import com.getcapacitor.PluginCall;
-import com.getcapacitor.PluginMethod;
-import com.getcapacitor.annotation.CapacitorPlugin;
-import com.getcapacitor.annotation.Permission;
-import com.getcapacitor.annotation.PermissionCallback;
-import com.getcapacitor.PermissionState;
 
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
@@ -32,69 +25,115 @@ import javax.crypto.spec.SecretKeySpec;
  *   Android's keystore (it never leaves the phone's secure hardware), kept in this app's
  *   private settings.
  */
-@CapacitorPlugin(name = "SoranixNative", permissions = {
-        @Permission(alias = "microphone", strings = { android.Manifest.permission.RECORD_AUDIO }),
-        // the phone's own music (Local player): Android 13 and later ask for music only
-        @Permission(alias = "music", strings = { android.Manifest.permission.READ_MEDIA_AUDIO }),
-        @Permission(alias = "storage", strings = { android.Manifest.permission.READ_EXTERNAL_STORAGE })
-})
-public class SoranixNative extends Plugin {
+final class NativeApi {
+    /** What this needs of the app around it (the page host, or Capacitor while it is still there). */
+    interface Env {
+        Context context();
+        /** The open screen's layout, or null: a hidden page to sign in is put on it. */
+        android.widget.FrameLayout screen();
+        /** Something Android tells the page (a SoranixNative event). */
+        void emit(String event, JSONObject data);
+        void onUi(Runnable r);
+        /** Whether a permission (microphone, music, storage) is granted. */
+        boolean granted(String alias);
+        /** Asks for it (needs the screen); then runs `then` whatever the answer (it looks again). */
+        void askPermission(String alias, Call call, Runnable then);
+    }
+
+    private final Env env;
+
+    NativeApi(Env env) {
+        this.env = env;
+        instance = this;
+        AudioRelay.ctx = env.context().getApplicationContext();
+        // the lock screen's, the notification's, headphone and Bluetooth buttons: to the page
+        PlaybackService.listener = (action, ms) -> {
+            Json e = new Json();
+            e.put("action", action);
+            e.put("seekMs", ms);
+            env.emit("media", e);
+        };
+    }
+
+    private static final java.util.Map<String, java.lang.reflect.Method> METHODS = new java.util.HashMap<>();
+    static {
+        for (java.lang.reflect.Method m : NativeApi.class.getDeclaredMethods())
+            if (m.isAnnotationPresent(NativeMethod.class)) METHODS.put(m.getName(), m);
+    }
+    /** The names the page may call. */
+    static java.util.Set<String> methods() { return java.util.Collections.unmodifiableSet(METHODS.keySet()); }
+
+    /** The page's call: the method of that name, or a refusal. */
+    void handle(String method, Call call) {
+        java.lang.reflect.Method m = METHODS.get(method);
+        if (m == null) { call.reject("SoranixNative has no method " + method, "UnknownMethod"); return; }
+        try { m.invoke(this, call); }
+        catch (java.lang.reflect.InvocationTargetException e) { Throwable t = e.getCause() == null ? e : e.getCause(); call.reject(String.valueOf(t.getMessage()), t.getClass().getSimpleName()); }
+        catch (IllegalAccessException e) { call.reject(String.valueOf(e.getMessage()), "IllegalAccess"); }
+    }
+
     // ---- hidden web pages (HiddenWebs): Spotify's web player and YouTube Music
     private HiddenWebs hidden;
-    private static SoranixNative instance;
+    private static NativeApi instance;
     /** The page is starting again (its process was stopped): the hidden pages go too. */
     static void resetHidden() {
-        SoranixNative me = instance;
+        NativeApi me = instance;
         if (me != null && me.hidden != null) { me.hidden.closeAll(); me.hidden = null; }
     }
-    private final java.util.Map<String, PluginCall> waiting = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<String, Call> waiting = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** (for the tests) */
+    HiddenWebs hiddenPages() { return hidden(); }
+
+    /** The screen is going: a hidden page on it goes back to running unseen. */
+    void hiddenPagesOffScreen() { if (hidden != null) hidden.takeOffScreen(); }
 
     private HiddenWebs hidden() {
-        if (hidden == null) hidden = new HiddenWebs(getActivity(), getBridge().getWebView(), new HiddenWebs.Events() {
+        if (hidden == null) hidden = new HiddenWebs(env.context(), env::screen, new HiddenWebs.Events() {
             @Override public void nav(String name, String url, boolean loaded) {
-                JSObject e = new JSObject(); e.put("name", name); e.put("url", url); e.put("loaded", loaded);
-                notifyListeners("hiddenNav", e);
+                Json e = new Json(); e.put("name", name); e.put("url", url); e.put("loaded", loaded);
+                env.emit("hiddenNav", e);
             }
             @Override public void audio(String name, String data) {
-                JSObject e = new JSObject(); e.put("name", name); e.put("data", data);
-                notifyListeners("hiddenAudio", e);
+                Json e = new Json(); e.put("name", name); e.put("data", data);
+                env.emit("hiddenAudio", e);
             }
             @Override public void answer(String id, String json) {
-                PluginCall c = waiting.remove(id);
+                Call c = waiting.remove(id);
                 if (c == null) return;
-                JSObject r = new JSObject(); r.put("json", json); c.resolve(r);
+                Json r = new Json(); r.put("json", json); c.resolve(r);
             }
         });
         return hidden;
     }
-    private void onUi(PluginCall call, Runnable r) {
-        getActivity().runOnUiThread(() -> { try { r.run(); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } });
+    private void onUi(Call call, Runnable r) {
+        env.onUi(() -> { try { r.run(); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } });
     }
 
-    @PluginMethod
-    public void hiddenOpen(PluginCall call) {
+    @NativeMethod
+    public void hiddenOpen(Call call) {
         onUi(call, () -> {
             hidden().open(call.getString("name", ""), call.getString("url", ""), call.getString("ua", ""), call.getString("start", ""));
             call.resolve();
         });
     }
-    @PluginMethod
-    public void hiddenUa(PluginCall call) { onUi(call, () -> { hidden().userAgent(call.getString("name", ""), call.getString("ua", "")); call.resolve(); }); }
-    @PluginMethod
-    public void hiddenLoad(PluginCall call) { onUi(call, () -> { hidden().load(call.getString("name", ""), call.getString("url", "")); call.resolve(); }); }
-    @PluginMethod
-    public void hiddenShow(PluginCall call) {
+    @NativeMethod
+    public void hiddenUa(Call call) { onUi(call, () -> { hidden().userAgent(call.getString("name", ""), call.getString("ua", "")); call.resolve(); }); }
+    @NativeMethod
+    public void hiddenLoad(Call call) { onUi(call, () -> { hidden().load(call.getString("name", ""), call.getString("url", "")); call.resolve(); }); }
+    @NativeMethod
+    public void hiddenShow(Call call) {
         onUi(call, () -> { hidden().show(call.getString("name", ""), Boolean.TRUE.equals(call.getBoolean("on", true))); call.resolve(); });
     }
-    @PluginMethod
-    public void hiddenClose(PluginCall call) { onUi(call, () -> { hidden().close(call.getString("name", "")); call.resolve(); }); }
-    @PluginMethod
-    public void hiddenUrl(PluginCall call) {
-        onUi(call, () -> { JSObject r = new JSObject(); r.put("url", hidden().url(call.getString("name", ""))); call.resolve(r); });
+    @NativeMethod
+    public void hiddenClose(Call call) { onUi(call, () -> { hidden().close(call.getString("name", "")); call.resolve(); }); }
+    @NativeMethod
+    public void hiddenUrl(Call call) {
+        onUi(call, () -> { Json r = new Json(); r.put("url", hidden().url(call.getString("name", ""))); call.resolve(r); });
     }
     /** Runs an expression in a hidden page; resolves with { json } when it answers ({ v } or { e }). */
-    @PluginMethod
-    public void hiddenRun(PluginCall call) {
+    @NativeMethod
+    public void hiddenRun(Call call) {
         onUi(call, () -> {
             String id = hidden().run(call.getString("name", ""), call.getString("js", "undefined"));
             if (id == null) { call.reject("that page isn't open"); return; }
@@ -102,33 +141,33 @@ public class SoranixNative extends Plugin {
         });
     }
     /** Runs a script (the YouTube Music bridge) in a hidden page as it is. */
-    @PluginMethod
-    public void hiddenExec(PluginCall call) {
+    @NativeMethod
+    public void hiddenExec(Call call) {
         onUi(call, () -> {
             if (!hidden().exec(call.getString("name", ""), call.getString("code", ""))) { call.reject("that page isn't open"); return; }
             call.resolve();
         });
     }
-    @PluginMethod
-    public void hasCookie(PluginCall call) {
-        JSObject r = new JSObject(); r.put("has", HiddenWebs.hasCookie(call.getString("url", ""), call.getString("cookie", ""))); call.resolve(r);
+    @NativeMethod
+    public void hasCookie(Call call) {
+        Json r = new Json(); r.put("has", HiddenWebs.hasCookie(call.getString("url", ""), call.getString("cookie", ""))); call.resolve(r);
     }
     /** The cookies the phone keeps for an address, as "a=1; b=2" (the SoundCloud login among them). */
-    @PluginMethod
-    public void getCookies(PluginCall call) {
+    @NativeMethod
+    public void getCookies(Call call) {
         String c = android.webkit.CookieManager.getInstance().getCookie(call.getString("url", ""));
-        JSObject r = new JSObject(); r.put("cookie", c == null ? "" : c); call.resolve(r);
+        Json r = new Json(); r.put("cookie", c == null ? "" : c); call.resolve(r);
     }
     /** Sets one cookie ("name=value; Domain=...; Path=/; Secure; ...") for an address. */
-    @PluginMethod
-    public void setCookie(PluginCall call) {
+    @NativeMethod
+    public void setCookie(Call call) {
         android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
         cm.setCookie(call.getString("url", ""), call.getString("value", ""), ok -> { cm.flush(); call.resolve(); });
     }
-    @PluginMethod
-    public void clearCookies(PluginCall call) {
+    @NativeMethod
+    public void clearCookies(Call call) {
         try {
-            com.getcapacitor.JSArray a = call.getArray("urls");
+            JSONArray a = call.getArray("urls");
             String[] urls = new String[a.length()];
             for (int i = 0; i < urls.length; i++) urls[i] = a.getString(i);
             HiddenWebs.clearCookies(urls);
@@ -140,82 +179,67 @@ public class SoranixNative extends Plugin {
     private final OutputMeter meter = new OutputMeter();
 
     /** Starts measuring (asks for the microphone permission first, once); resolves { on }. */
-    @PluginMethod
-    public void meterStart(PluginCall call) {
-        if (getPermissionState("microphone") != PermissionState.GRANTED) { requestPermissionForAlias("microphone", call, "meterAllowed"); return; }
+    @NativeMethod
+    public void meterStart(Call call) {
+        if (!env.granted("microphone")) { env.askPermission("microphone", call, () -> meterAllowed(call)); return; }
         meterGo(call);
     }
-    @PermissionCallback
-    private void meterAllowed(PluginCall call) {
-        if (getPermissionState("microphone") != PermissionState.GRANTED) { JSObject r = new JSObject(); r.put("on", false); r.put("why", "denied"); call.resolve(r); return; }
+    private void meterAllowed(Call call) {
+        if (!env.granted("microphone")) { Json r = new Json(); r.put("on", false); r.put("why", "denied"); call.resolve(r); return; }
         meterGo(call);
     }
-    private void meterGo(PluginCall call) {
+    private void meterGo(Call call) {
         try {
-            meter.start(data -> { JSObject e = new JSObject(); e.put("name", "device"); e.put("data", data); notifyListeners("hiddenAudio", e); });
-            JSObject r = new JSObject(); r.put("on", true); call.resolve(r);
-        } catch (Exception e) { JSObject r = new JSObject(); r.put("on", false); r.put("why", String.valueOf(e.getMessage())); call.resolve(r); }
+            meter.start(data -> { Json e = new Json(); e.put("name", "device"); e.put("data", data); env.emit("hiddenAudio", e); });
+            Json r = new Json(); r.put("on", true); call.resolve(r);
+        } catch (Exception e) { Json r = new Json(); r.put("on", false); r.put("why", String.valueOf(e.getMessage())); call.resolve(r); }
     }
-    @PluginMethod
-    public void meterStop(PluginCall call) { meter.stop(); call.resolve(); }
+    @NativeMethod
+    public void meterStop(Call call) { meter.stop(); call.resolve(); }
 
     // ---- Android's equalizer on the phone's output (OutputEq): Spotify Premium's equalizer
     private final OutputEq outEq = new OutputEq();
-    @PluginMethod
-    public void outputEq(PluginCall call) {
+    @NativeMethod
+    public void outputEq(Call call) {
         try {
             double[] g = new double[10];
-            com.getcapacitor.JSArray a = call.getArray("bands");
+            JSONArray a = call.getArray("bands");
             for (int i = 0; i < 10; i++) g[i] = a != null && i < a.length() ? a.getDouble(i) : 0;
             String r = outEq.set(Boolean.TRUE.equals(call.getBoolean("on", false)), call.getDouble("pre", 0.0), g);
-            JSObject o = new JSObject(); o.put("bands", r); call.resolve(o);
+            Json o = new Json(); o.put("bands", r); call.resolve(o);
         } catch (Exception e) { call.reject("Equalizer: " + e.getMessage()); }
     }
-    @PluginMethod
-    public void meterGain(PluginCall call) { OutputMeter.GAIN_DB = call.getDouble("db", 0.0); call.resolve(); }
+    @NativeMethod
+    public void meterGain(Call call) { OutputMeter.GAIN_DB = call.getDouble("db", 0.0); call.resolve(); }
 
     // ---- the phone's own music (PhoneMusic), for the Local player
     private String musicAlias() { return Build.VERSION.SDK_INT >= 33 ? "music" : "storage"; }
     /** The phone's music library (asks for the music permission first, once). */
-    @PluginMethod
-    public void phoneMusic(PluginCall call) {
-        if (getPermissionState(musicAlias()) != PermissionState.GRANTED) { requestPermissionForAlias(musicAlias(), call, "phoneMusicAllowed"); return; }
+    @NativeMethod
+    public void phoneMusic(Call call) {
+        if (!env.granted(musicAlias())) { env.askPermission(musicAlias(), call, () -> phoneMusicAllowed(call)); return; }
         phoneMusicGo(call);
     }
-    @PermissionCallback
-    private void phoneMusicAllowed(PluginCall call) {
-        if (getPermissionState(musicAlias()) != PermissionState.GRANTED) { call.reject("Soranix may not read the phone's music (Android settings > Apps > Soranix > Permissions)."); return; }
+    private void phoneMusicAllowed(Call call) {
+        if (!env.granted(musicAlias())) { call.reject("Soranix may not read the phone's music (Android settings > Apps > Soranix > Permissions)."); return; }
         phoneMusicGo(call);
     }
-    private void phoneMusicGo(PluginCall call) {
+    private void phoneMusicGo(Call call) {
         new Thread(() -> {
             try {
-                AudioRelay.ctx = getContext().getApplicationContext();
-                JSObject r = JSObject.fromJSONObject(PhoneMusic.list(getContext()));
+                AudioRelay.ctx = env.context().getApplicationContext();
+                Json r = Json.from(PhoneMusic.list(env.context()));
                 r.put("base", AudioRelay.base());
                 call.resolve(r);
             } catch (Exception e) { call.reject("Could not read the phone's music: " + e.getMessage()); }
         }, "phone-music").start();
     }
 
-    @Override
-    public void load() {
-        instance = this;
-        AudioRelay.ctx = getContext().getApplicationContext();
-        // the lock screen's, the notification's, headphone and Bluetooth buttons: to the page
-        PlaybackService.listener = (action, ms) -> {
-            JSObject e = new JSObject();
-            e.put("action", action);
-            e.put("seekMs", ms);
-            notifyListeners("media", e);
-        };
-    }
-
     /** The song playing now (or paused), for the lock screen and the notification. */
-    @PluginMethod
-    public void nowPlaying(PluginCall call) {
-        if (call.getString("title", "").isEmpty()) { PlaybackService.clear(getContext()); call.resolve(); return; }
-        PlaybackService.update(getContext(), call.getString("title", ""), call.getString("artist", ""), call.getString("album", ""),
+    @NativeMethod
+    public void nowPlaying(Call call) {
+        if (call.getString("title", "").isEmpty()) { PlaybackService.clear(env.context()); call.resolve(); return; }
+        PlaybackService.update(env.context(), call.getString("title", ""), call.getString("artist", ""), call.getString("album", ""),
                 call.getString("art", ""), Boolean.TRUE.equals(call.getBoolean("playing", false)),
                 (long) (double) call.getDouble("pos", 0.0), (long) (double) call.getDouble("dur", 0.0));
         call.resolve();
@@ -236,15 +260,15 @@ public class SoranixNative extends Plugin {
         return s.toString();
     }
 
-    @PluginMethod
-    public void blowfish(PluginCall call) {
+    @NativeMethod
+    public void blowfish(Call call) {
         try {
             byte[] data = fromHex(call.getString("hex", ""));
             byte[] key = call.getString("key", "").getBytes(StandardCharsets.UTF_8);
             if (data.length % 8 != 0) { call.reject("Blowfish needs whole 8-byte blocks"); return; }
             Cipher c = Cipher.getInstance("Blowfish/ECB/NoPadding");
             c.init(Boolean.TRUE.equals(call.getBoolean("encrypt", true)) ? Cipher.ENCRYPT_MODE : Cipher.DECRYPT_MODE, new SecretKeySpec(key, "Blowfish"));
-            JSObject r = new JSObject();
+            Json r = new Json();
             r.put("hex", toHex(c.doFinal(data)));
             call.resolve(r);
         } catch (Exception e) {
@@ -265,11 +289,11 @@ public class SoranixNative extends Plugin {
     }
 
     private SharedPreferences prefs() {
-        return getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return env.context().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    @PluginMethod
-    public void keep(PluginCall call) {
+    @NativeMethod
+    public void keep(Call call) {
         try {
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
             c.init(Cipher.ENCRYPT_MODE, secretKey());
@@ -282,9 +306,9 @@ public class SoranixNative extends Plugin {
         }
     }
 
-    @PluginMethod
-    public void read(PluginCall call) {
-        JSObject r = new JSObject();
+    @NativeMethod
+    public void read(Call call) {
+        Json r = new Json();
         try {
             String v = prefs().getString(call.getString("name", ""), null);
             if (v != null) {
@@ -300,10 +324,10 @@ public class SoranixNative extends Plugin {
     }
 
     /** The audio relay's address on this phone (it starts on first use). */
-    @PluginMethod
-    public void relay(PluginCall call) {
+    @NativeMethod
+    public void relay(Call call) {
         try {
-            JSObject r = new JSObject();
+            Json r = new Json();
             r.put("base", AudioRelay.base() + "/a?u=");
             call.resolve(r);
         } catch (Exception e) {
@@ -313,11 +337,11 @@ public class SoranixNative extends Plugin {
 
     /** The song on air on a radio station, from its stream (IcyTitle): { title }, "" if none. On a
      *  thread of its own: reading the stream takes up to a few seconds. */
-    @PluginMethod
-    public void icyTitle(PluginCall call) {
+    @NativeMethod
+    public void icyTitle(Call call) {
         String u = call.getString("url", "");
         new Thread(() -> {
-            JSObject r = new JSObject();
+            Json r = new Json();
             try { r.put("title", IcyTitle.read(u, 8000)); }
             catch (Exception e) { r.put("title", ""); }
             call.resolve(r);
@@ -325,26 +349,26 @@ public class SoranixNative extends Plugin {
     }
 
     /** A server the player has links to (your Navidrome or Plex server): the relay may fetch from it. */
-    @PluginMethod
-    public void relayAllow(PluginCall call) {
+    @NativeMethod
+    public void relayAllow(Call call) {
         String h = call.getString("host", "").toLowerCase(java.util.Locale.ROOT);
         if (!h.isEmpty()) AudioRelay.extraHosts.add(h);
         call.resolve();
     }
 
     /** A page in the phone's browser (Plex's sign-in, help pages). */
-    @PluginMethod
-    public void openUrl(PluginCall call) {
+    @NativeMethod
+    public void openUrl(Call call) {
         String u = call.getString("url", "");
         if (!u.startsWith("https://") && !u.startsWith("http://")) { call.reject("not a web address"); return; }
         android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u));
         i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-        getContext().startActivity(i);
+        env.context().startActivity(i);
         call.resolve();
     }
 
-    @PluginMethod
-    public void forget(PluginCall call) {
+    @NativeMethod
+    public void forget(Call call) {
         prefs().edit().remove(call.getString("name", "")).apply();
         call.resolve();
     }
