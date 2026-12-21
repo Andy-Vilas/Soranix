@@ -51,7 +51,7 @@ function layoutPage(wins, { W = 1333, H = 755, layout } = {}) {
     p.fire('pointermove', { clientX: x, clientY: y, pointerType: 'touch' });
     p.fire('pointerup', { clientX: x, clientY: y, pointerType: 'touch' });
   };
-  return { fit: () => p.window.sxFit(), at, props: id => byId[id].props, byId, drag, rootProps, rootClasses, scrolls, layout: () => JSON.parse(p.window.localStorage.getItem('sx-layout') || '{}') };
+  return { p, fit: () => p.window.sxFit(), at, props: id => byId[id].props, byId, drag, rootProps, rootClasses, scrolls, layout: () => JSON.parse(p.window.localStorage.getItem('sx-layout') || '{}') };
 }
 
 const HALF = Math.round(1333 / 2);
@@ -218,4 +218,16 @@ test('portrait (a phone, a tablet upright): one column; a window opening scrolls
 test('the player\'s resize grip is not there on Android: the layout decides its size', () => {
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'web', 'android.css'), 'utf8');
   assert.match(css, /html\.android \.maingrip\s*\{\s*display:\s*none/);
+
+// (the D of the player's O A I D V strip is Double size: it set the zoom to a third of what the layout gives it)
+test('the desktop\'s zoom (Double size, the Size menu) does nothing on Android: the layout lays out again', () => {
+  const t = layoutPage([el('w-main', { h: 116 })]);
+  const set = [];
+  t.p.window.setZoom = z => set.push(z);   // (app.js's own)
+  t.p.window.localStorage.setItem('spotamp.zoom', '0.6667');
+  t.p.fireWhere('load', 'setZoom');
+  t.p.window.setZoom(2);
+  assert.deepEqual(set, [], 'app.js\'s zoom was not run');
+  assert.equal(t.p.window.localStorage.getItem('spotamp.zoom'), null, 'a zoom saved before is forgotten');
+  assert.ok(parseFloat(t.rootProps['--z']) >= 1, 'the layout\'s size');
 });

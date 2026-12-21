@@ -285,6 +285,9 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
     if (typeof showWin === 'function') showWin('lib', true);
   }, true);
   window.sxFit = fit;
+  // the layout decides the player's size (fit): the desktop's ways to change the zoom (Double size, the Size menu, the
+  // corner grip) only left it small beside the windows, saved, until the next layout. They lay out again instead
+  addEventListener('load', () => { if (typeof window.setZoom === 'function') window.setZoom = () => { try { localStorage.removeItem('spotamp.zoom'); localStorage.removeItem('spotamp.zoomCustom'); } catch (e) {} fit(); }; });
   window.sxLayoutReset = () => { localStorage.removeItem(KEY); location.reload(); };
 })();
 
