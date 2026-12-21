@@ -126,3 +126,87 @@ test('startup sound: unknown calls refused', async () => {
 test('Spotify is offered as a service (the others add themselves)', () => {
   same(androidPage().w.desktop.services, ['spotify']);
 });
+
+// ======================================================================== "play" with nothing loaded
+
+// the media button (a headphone or the car's, the lock screen's) pressed after the app was closed: the app
+// comes back with an empty player, and Play starts what was playing last (the first of Recent), as a music app does
+async function resumeSetup({ recent = [{ svc: 'pd', kind: 'playlist', id: 'st1', name: 'Station' }], answers = [{}] } = {}) {
+  const asked = [];
+  const { p, w, ms } = androidPage();
+  w.sxResumeEveryMs = 1;
+  const played = [];
+  w.remoteCommand = async (name, value) => {
+    asked.push(name);
+    if (name === 'recent') return { items: recent };
+    if (name === 'play_item') { played.push(value); return answers[Math.min(played.length - 1, answers.length - 1)]; }
+    return {};
+  };
+  ms.setActionHandler('play', () => asked.push('handler:play'));
+  p.fireWhere('load', "addListener('media'");   // (only the lock screen's part of the page's load)
+  await new Promise(r => setTimeout(r));       // (the listener is added a moment after)
+  return { p, w, ms, asked, played };
+}
+const tick = (n = 5) => new Promise(r => setTimeout(r, n));
+
+test('play with nothing loaded starts the last thing played', async () => {
+  const { p, played, asked } = await resumeSetup();
+  await p.emit('media', { action: 'play' });
+  await tick();
+  same(played, [{ item: { svc: 'pd', kind: 'playlist', id: 'st1', name: 'Station' } }]);
+  assert.ok(!asked.includes('handler:play'), 'the player had nothing to play: its own handler is not it');
+});
+
+test('play with a song loaded is the player\'s own play', async () => {
+  const { p, w, ms, played, asked } = await resumeSetup();
+  ms.metadata = new w.MediaMetadata({ title: 'Blue' });
+  await p.emit('media', { action: 'play' });
+  await tick();
+  assert.deepEqual(played, []);
+  assert.ok(asked.includes('handler:play'));
+  assert.ok(!asked.includes('recent'));
+});
+
+test('only play resumes: pause, next and the rest are the player\'s', async () => {
+  const { p, played, asked } = await resumeSetup();
+  await p.emit('media', { action: 'pause' });
+  await p.emit('media', { action: 'nexttrack' });
+  await tick();
+  assert.deepEqual(played, []);
+  assert.ok(!asked.includes('recent'));
+});
+
+test('a player that is not ready yet is asked again until it is', async () => {
+  const { p, played } = await resumeSetup({ answers: [{ error: 'player_not_ready' }, { error: 'player_not_ready' }, {}] });
+  await p.emit('media', { action: 'play' });
+  await tick(30);
+  assert.equal(played.length, 3, 'twice not ready, then it played');
+});
+
+test('another service: the page switches and plays it when it is ready (nothing more to ask)', async () => {
+  const { p, played } = await resumeSetup({ answers: [{ switching: 'spotify' }] });
+  await p.emit('media', { action: 'play' });
+  await tick(30);
+  assert.equal(played.length, 1);
+});
+
+test('a refusal other than not ready is not asked again', async () => {
+  const { p, played } = await resumeSetup({ answers: [{ error: 'not_set_up' }] });
+  await p.emit('media', { action: 'play' });
+  await tick(30);
+  assert.equal(played.length, 1);
+});
+
+test('nothing was played before: nothing to resume, nothing broken', async () => {
+  const { p, played } = await resumeSetup({ recent: [] });
+  await p.emit('media', { action: 'play' });
+  await tick();
+  assert.deepEqual(played, []);
+});
+
+test('a player that never gets ready is given up on', async () => {
+  const { p, played } = await resumeSetup({ answers: [{ error: 'player_not_ready' }] });
+  await p.emit('media', { action: 'play' });
+  await tick(150);
+  assert.ok(played.length >= 30 && played.length <= 61, 'about a minute of tries at the real pace: ' + played.length);
+});

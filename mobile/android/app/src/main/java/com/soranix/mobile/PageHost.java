@@ -78,7 +78,6 @@ final class PageHost {
     private WebView page;
     private volatile Screen screen;
     private String bridgeScript;
-    private String userAgent;
 
     private PageHost(Context app) {
         this.app = app;
@@ -86,7 +85,11 @@ final class PageHost {
         this.api = new NativeApi(new NativeApi.Env() {
             @Override public Context context() { return PageHost.this.app; }
             @Override public FrameLayout screen() { Screen s = screen; return s == null ? null : s.root(); }
-            @Override public void emit(String event, JSONObject data) { bridge.emit("SoranixNative", event, data); }
+            @Override public void emit(String event, JSONObject data) {
+                // (a button pressed while the page is still loading waits for it; the rest is only told to a page that listens)
+                if (event.equals("media")) bridge.emitOrKeep("SoranixNative", event, data);
+                else bridge.emit("SoranixNative", event, data);
+            }
             @Override public void onUi(Runnable r) { ui.post(r); }
             @Override public boolean granted(String alias) {
                 return ContextCompat.checkSelfPermission(PageHost.this.app, permissionOf(alias)) == android.content.pm.PackageManager.PERMISSION_GRANTED;
@@ -127,7 +130,6 @@ final class PageHost {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setJavaScriptCanOpenWindowsAutomatically(true);   // (window.open: the client sends it to the browser)
         s.setAllowFileAccess(false);
-        userAgent = s.getUserAgentString();
 
         WebViewAssetLoader files = new WebViewAssetLoader.Builder().setDomain(PlayerPageClient.HOST)
                 .addPathHandler("/", path -> new WebViewAssetLoader.AssetsPathHandler(app).handle("public/" + path)).build();
@@ -251,7 +253,9 @@ final class PageHost {
             }
         } catch (org.json.JSONException e) { reply.reject(String.valueOf(e.getMessage()), "JSONException"); return; }
         network.execute(() -> {
-            try { reply.resolve(NativeHttp.request(a, userAgent)); }
+            // (no user agent of our own: Capacitor's was empty too, so the requests went out as Java's own, "Dalvik/...", and not
+            //  as the web view's Chrome: Pandora's API answers a browser's name with a refusal)
+            try { reply.resolve(NativeHttp.request(a, null)); }
             catch (Exception e) { reply.reject(e.getLocalizedMessage() == null ? e.getClass().getSimpleName() : e.getLocalizedMessage(), e.getClass().getSimpleName()); }
         });
     }

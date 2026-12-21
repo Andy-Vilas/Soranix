@@ -5,9 +5,12 @@ import android.webkit.JavascriptInterface;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.ArrayDeque;
+import java.util.Iterator;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.LongSupplier;
 
 /**
  * What the page asks of Android, and Android's answers: the other end of web/host-bridge.js (what
@@ -33,8 +36,17 @@ final class PageBridge {
     private final Page page;
     private final Handler handler;
     private final Set<String> listening = ConcurrentHashMap.newKeySet();
+    private final LongSupplier clock;
 
-    PageBridge(Page page, Handler handler) { this.page = page; this.handler = handler; }
+    // what Android said before the page was listening to it (see emitOrKeep)
+    private static final int KEEP_MAX = 20;
+    private static final long KEEP_MS = 60_000;
+    private static final class Kept { final String plugin, event, json; final long at; Kept(String p, String e, String j, long a) { plugin = p; event = e; json = j; at = a; } }
+    private final ArrayDeque<Kept> kept = new ArrayDeque<>();
+
+    PageBridge(Page page, Handler handler) { this(page, handler, System::currentTimeMillis); }
+
+    PageBridge(Page page, Handler handler, LongSupplier clock) { this.page = page; this.handler = handler; this.clock = clock; }
 
     @JavascriptInterface
     public void call(String id, String plugin, String method, String argsJson) {
@@ -68,7 +80,10 @@ final class PageBridge {
     }
 
     @JavascriptInterface
-    public void listen(String plugin, String event) { listening.add(plugin + "." + event); }
+    public void listen(String plugin, String event) {
+        listening.add(plugin + "." + event);
+        flush(plugin, event);
+    }
 
     boolean listening(String plugin, String event) { return listening.contains(plugin + "." + event); }
 
@@ -78,7 +93,40 @@ final class PageBridge {
     /** Tells the page, if it listens to this. */
     void emit(String plugin, String event, JSONObject data) {
         if (!listening(plugin, event)) return;
-        page.run("__sxHost.emit(" + quote(plugin) + "," + quote(event) + "," + quote(data == null ? "{}" : data.toString()) + ")");
+        send(plugin, event, data == null ? "{}" : data.toString());
+    }
+
+    /**
+     * Tells the page, and if it isn't listening yet, keeps it for when it is: a media button pressed
+     * while the page is still loading (the car, or a headphone button, woke the app) is not lost.
+     * What waits is kept through a page reload, for a minute and twenty events at most.
+     */
+    void emitOrKeep(String plugin, String event, JSONObject data) {
+        String json = data == null ? "{}" : data.toString();
+        if (listening(plugin, event)) { send(plugin, event, json); return; }
+        synchronized (kept) {
+            kept.addLast(new Kept(plugin, event, json, clock.getAsLong()));
+            while (kept.size() > KEEP_MAX) kept.removeFirst();
+        }
+    }
+
+    // the page has begun to listen: what waited for it
+    private void flush(String plugin, String event) {
+        java.util.List<String> due = new java.util.ArrayList<>();
+        synchronized (kept) {
+            long now = clock.getAsLong();
+            for (Iterator<Kept> it = kept.iterator(); it.hasNext(); ) {
+                Kept k = it.next();
+                if (!k.plugin.equals(plugin) || !k.event.equals(event)) continue;
+                it.remove();
+                if (now - k.at <= KEEP_MS) due.add(k.json);
+            }
+        }
+        for (String json : due) send(plugin, event, json);
+    }
+
+    private void send(String plugin, String event, String json) {
+        page.run("__sxHost.emit(" + quote(plugin) + "," + quote(event) + "," + quote(json) + ")");
     }
 
     /** A JavaScript string literal (Android's JSON writer leaves the line and paragraph separators raw, which old engines end a string at). */

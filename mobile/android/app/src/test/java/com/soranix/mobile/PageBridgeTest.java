@@ -112,4 +112,63 @@ public class PageBridgeTest {
         for (PageBridge.Reply r : replies) r.resolve(new JSONObject());
         assertEquals(n, scripts.size());
     }
+
+    // ---------------------------------------------------------------- something said before the page listens
+
+    long now = 1000;
+    PageBridge keeping() { return new PageBridge(scripts::add, (p, m, a, r) -> { }, () -> now); }
+
+    @Test public void aButtonPressedBeforeThePageListensWaitsForIt() throws Exception {
+        PageBridge b = keeping();
+        b.emitOrKeep("SoranixNative", "media", new JSONObject().put("action", "play"));
+        assertTrue("nobody to tell yet", scripts.isEmpty());
+        b.listen("SoranixNative", "media");
+        assertEquals(1, scripts.size());
+        assertEquals("__sxHost.emit(\"SoranixNative\",\"media\",\"{\\\"action\\\":\\\"play\\\"}\")", scripts.get(0));
+        b.listen("SoranixNative", "media");
+        assertEquals("told once", 1, scripts.size());
+    }
+
+    @Test public void whatWasKeptIsToldInOrderAndOnlyToTheEventsListener() throws Exception {
+        PageBridge b = keeping();
+        b.emitOrKeep("SoranixNative", "media", new JSONObject().put("action", "pause"));
+        b.emitOrKeep("SoranixNative", "wake", new JSONObject().put("id", 1));
+        b.emitOrKeep("SoranixNative", "media", new JSONObject().put("action", "nexttrack"));
+        b.listen("SoranixNative", "media");
+        assertEquals(2, scripts.size());
+        assertTrue(scripts.get(0).contains("pause"));
+        assertTrue(scripts.get(1).contains("nexttrack"));
+        b.listen("SoranixNative", "wake");
+        assertEquals("the other event's own listener", 3, scripts.size());
+    }
+
+    @Test public void theListeningPageIsToldAtOnce() throws Exception {
+        PageBridge b = keeping();
+        b.listen("SoranixNative", "media");
+        b.emitOrKeep("SoranixNative", "media", new JSONObject().put("action", "play"));
+        assertEquals(1, scripts.size());
+    }
+
+    @Test public void aButtonKeptThroughAPageReloadReachesTheNextPage() throws Exception {
+        PageBridge b = keeping();
+        b.emitOrKeep("SoranixNative", "media", new JSONObject().put("action", "play"));
+        b.reset();   // (the page loaded: a new document)
+        assertTrue(scripts.isEmpty());
+        b.listen("SoranixNative", "media");
+        assertEquals(1, scripts.size());
+    }
+
+    @Test public void aButtonThatWaitedTooLongIsDroppedAndTheListIsShort() throws Exception {
+        PageBridge b = keeping();
+        b.emitOrKeep("SoranixNative", "media", new JSONObject().put("action", "play"));
+        now += 61_000;   // (a minute later it would be a surprise)
+        b.listen("SoranixNative", "media");
+        assertTrue(scripts.isEmpty());
+        PageBridge c = keeping();
+        for (int i = 0; i < 50; i++) c.emitOrKeep("SoranixNative", "media", new JSONObject().put("action", "n" + i));
+        c.listen("SoranixNative", "media");
+        assertEquals("the latest twenty", 20, scripts.size());
+        assertTrue(scripts.get(0).contains("n30"));
+        assertTrue(scripts.get(19).contains("n49"));
+    }
 }

@@ -61,6 +61,9 @@ public class PlaybackService extends Service {
         if (session != null) return;
         session = new MediaSessionCompat(ctx.getApplicationContext(), "Soranix");
         session.setCallback(BUTTONS);
+        // (the buttons the session answers are the ones its state offers: with none set, Android's
+        //  own handling drops every press, a "play" from the car after the app had been closed among them)
+        session.setPlaybackState(state());
         session.setActive(true);
     }
 
@@ -134,12 +137,18 @@ public class PlaybackService extends Service {
     // paused this long: Soranix lets go of Android's playback place (the notification can then
     // be swiped away, and Android may close the app when it needs the memory)
     private static final long LET_GO_MS = 10 * 60 * 1000;
+    // started by a button with nothing to show yet: the page is loading, and has this long to say
+    // what plays (the service lets go at once if there is nothing, as a notification for nothing)
+    private static final long STARTUP_MS = 30 * 1000;
     private final Handler later = new Handler(Looper.getMainLooper());
     private final Runnable letGo = this::finish;
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
-    @Override public void onCreate() { super.onCreate(); instance = this; }
+    // A media button (headphones, the car, the lock screen) can start this service in a process that
+    // has just begun, with no screen and no page: the page is made here, so the button has someone
+    // to be told (it waits for the page to listen: PageBridge.emitOrKeep)
+    @Override public void onCreate() { super.onCreate(); instance = this; PageHost.get(this); }
 
     @Override public void onDestroy() { later.removeCallbacks(letGo); if (instance == this) instance = null; super.onDestroy(); }
 
@@ -161,7 +170,7 @@ public class PlaybackService extends Service {
     void refresh() {
         ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(NOTE_ID, build());
         later.removeCallbacks(letGo);
-        if (!playing) later.postDelayed(letGo, title.isEmpty() ? 0 : LET_GO_MS);
+        if (!playing) later.postDelayed(letGo, title.isEmpty() ? STARTUP_MS : LET_GO_MS);
     }
 
     void finish() {

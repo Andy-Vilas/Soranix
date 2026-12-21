@@ -271,4 +271,15 @@ public class PageHostTest {
         c.onPermissionRequest(drm);
         assertNotNull(drm.granted);
     }
+
+    @Test public void aWebRequestGoesOutUnderJavasOwnNameNotTheWebViewsChrome() throws Exception {
+        NativeHttpTest.Srv srv = new NativeHttpTest.Srv();
+        servers.add(srv);
+        final String[] ua = new String[1];
+        srv.createContext("/who", x -> { ua[0] = x.req.get("user-agent"); NativeHttpTest.send(x, 200, "text/plain", "ok".getBytes()); });
+        srv.start();
+        ask("u:1", "CapacitorHttp", "request", "{\"url\":\"http://127.0.0.1:" + srv.port() + "/who\"}");
+        assertNotNull(ua[0]);
+        assertFalse("not a browser's name (Pandora refuses it)", ua[0].contains("Mozilla") || ua[0].contains("Chrome"));
+    }
 }
