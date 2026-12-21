@@ -379,7 +379,7 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
 
 /* Touch: one tap does what a double-click does on the desktop, on songs and lists (play it),
    since a double-tap is awkward; a long-press still opens the menu. A tap on a Pandora station
-   starts it and goes back to the player. */
+   starts it (the library stays open). */
 (() => {
   const ROWS = '#pllist .plrow, #grid tbody tr[data-i], .upn-row, .mx-song, .mx-list';
   let touch = false, again = false;
@@ -396,7 +396,6 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
         const fresh = [...document.querySelectorAll('#tree .node[data-id]')].find(x => x.dataset.id === id);
         if (!fresh) return;
         again = true; fresh.click(); again = false;
-        if (typeof showWin === 'function') showWin('lib', false);
       }, 30);
     }
   }, true);
