@@ -85,7 +85,7 @@ npm run coverage   # both, with coverage: the total, and the lines changed since
 ```
 
 - `test/`: every Android page file, including the desktop's real `navidrome-main.js`, `radio-main.js`, `tunein-main.js` and `soundcloud-main.js` run through the app's stand-ins; the packed page (every file it names is there); the touch handling and the layout (a small stand-in page, `test/mini-dom.js`).
-- `android/app/src/test/`: the audio relay, the plugin the page calls, the hidden pages, the lock screen and notification, the phone's music, the page's web view rules, the song-on-air reader.
+- `android/app/src/test/`: the audio relay, the native calls the page makes, the page host and its bridge, the hidden pages, the lock screen and notification, the phone's music, the page's web view rules, the song-on-air reader.
 - GitHub Actions (`.github/workflows/android-tests.yml`) runs both on every push and pull request that touches the app or the page it packs, builds the app, and reports the coverage as a check: "Coverage: JavaScript n% · Java n% · patch n%" (the patch: the changed lines; under 80% fails).
 
 ## How it fits together
@@ -103,13 +103,17 @@ npm run coverage   # both, with coverage: the total, and the lines changed since
 | `web/android-tunein.js` | TuneIn's stations and episodes through the relay (HLS piece by piece) |
 | `web/android-local.js` | The Local player: the phone's music library |
 | `web/android-skins.js` | Skins: the built-in ones from the app's `skins`, yours in the app's storage |
-| `android/.../MainActivity.java` | Starts the page; lets Spotify's player use Widevine |
-| `android/.../PlayerPageClient.java` | The page's web view rules: Spotify's sign-in coming back, a page that failed to load (`PageRetry.java`), Android stopping the page's process |
-| `android/.../SoranixNative.java` | What the page asks of Android: Blowfish, the keystore, cookies, the hidden pages, the relay, the meter and equalizer, the lock screen |
+| `web/host-bridge.js` | The page's line to Android (what Capacitor's JavaScript was): `window.Capacitor.Plugins.SoranixNative`, `CapacitorHttp` and `App`, added to the page before its own scripts |
+| `android/.../PageHost.java` | Owns the player page's web view for the whole process, with its bridge and native calls: the page is the app's, not the screen's, so a media button or the car finds it with Soranix closed |
+| `android/.../MainActivity.java` | The screen: it borrows the page while it's on view (layout inside the bars, Back, the background, permission dialogs, the file picker) |
+| `android/.../PageBridge.java` | The two-way line between the page and Android: calls, answers and events (a media button pressed before the page listens waits for it) |
+| `android/.../NativeHttp.java` | The page's web requests, made by Android (no browser cookie or CORS rules) |
+| `android/.../PlayerPageClient.java` | Serves the page's files from the app and sets the web view's rules: Spotify's sign-in coming back, a page that failed to load (`PageRetry.java`), Android stopping the page's process |
+| `android/.../NativeApi.java` | What the page asks of Android (the methods marked `@NativeMethod`): Blowfish, the keystore, cookies, the hidden pages, the relay, the meter and equalizer, the lock screen |
 | `android/.../AudioRelay.java` | Plays songs and stations on 127.0.0.1 with the header Web Audio needs; only Soranix's page may use it (a secret in every address) |
 | `android/.../IcyTitle.java` | The song on air, read from a radio station's stream |
 | `android/.../HiddenWebs.java` | The hidden pages: behind the player, not drawn, brought to the front to sign in |
-| `android/.../PlaybackService.java` | Keeps playing in the background; the lock-screen / notification player and media buttons |
+| `android/.../PlaybackService.java` | Keeps playing in the background; the lock-screen / notification player and media buttons; starts the page when a button wakes a closed app |
 | `android/.../PhoneMusic.java` | The phone's music library, in the shape the desktop's Local player gets |
 | `android/.../OutputMeter.java`, `OutputEq.java` | Spotify Premium's visualizers and equalizer, on the phone's output |
 | `coverage-report.js` | The coverage tables and checks (`npm run coverage`, CI) |
