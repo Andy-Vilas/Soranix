@@ -73,6 +73,24 @@ public class HiddenWebsTest {
         assertSame(w, webs.get("ytm"));
     }
 
+    // (the player page loads again, a service switch, while a hidden page stays: the new page asks for it, and must be
+    //  told the page has loaded already, or it waits out its 20 seconds before every call)
+    @Test public void aPageAskedForAgainIsToldWhereItIsAndThatItHasLoaded() {
+        WebView w = webs.open("spw", "https://open.spotify.com/", "", "");
+        client(w).onPageFinished(w, "https://open.spotify.com/");
+        news.clear();
+        assertSame(w, webs.open("spw", "https://open.spotify.com/", "", ""));
+        assertEquals(java.util.List.of("nav spw https://open.spotify.com/ true"), news);
+    }
+
+    @Test public void aPageStillLoadingIsToldSoWhenAskedForAgain() {
+        WebView w = webs.open("spw", "https://open.spotify.com/", "", "");
+        client(w).onPageStarted(w, "https://open.spotify.com/", null);
+        news.clear();
+        webs.open("spw", "https://open.spotify.com/", "", "");
+        assertEquals(java.util.List.of("nav spw https://open.spotify.com/ false"), news);
+    }
+
     @Test public void thePagesAnswersAndSoundComeBack() throws Exception {
         WebView w = webs.open("ytm", "https://music.youtube.com/", "", "");
         Object bridge = shadowOf(w).getJavascriptInterface("SxHidden");

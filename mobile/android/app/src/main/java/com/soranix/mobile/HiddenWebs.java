@@ -44,6 +44,8 @@ final class HiddenWebs {
     private final Events events;
     private final Map<String, MutableContextWrapper> contexts = new HashMap<>();
     private final Map<String, WebView> views = new HashMap<>();
+    private final Map<String, String[]> lastNav = new HashMap<>();   // (where each page is, and whether it has loaded: told again to a page that asks for it again)
+    private void nav(String name, String url, boolean loaded) { lastNav.put(name, new String[] { url, String.valueOf(loaded) }); events.nav(name, url, loaded); }
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final java.util.Set<String> shown = java.util.Collections.synchronizedSet(new HashSet<>());
     // ads and tracking (the desktop's list, main.js)
@@ -59,7 +61,13 @@ final class HiddenWebs {
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
     WebView open(String name, String url, String userAgent, String startScript) {
         WebView w = views.get(name);
-        if (w != null) return w;
+        if (w != null) {
+            // (asked for again by a page that has loaded again, a service switch: that page doesn't know this one has loaded
+            //  already, and would wait the 20 seconds it allows for it before every call)
+            String[] was = lastNav.get(name);
+            if (was != null) events.nav(name, was[0], Boolean.parseBoolean(was[1]));
+            return w;
+        }
         MutableContextWrapper wrapper = new MutableContextWrapper(context);   // (the screen's, while it shows the page: sign-in needs it)
         contexts.put(name, wrapper);
         w = new WebView(wrapper);
@@ -88,15 +96,15 @@ final class HiddenWebs {
         }
         final WebView view = w;
         w.setWebViewClient(new WebViewClient() {
-            @Override public void onPageStarted(WebView v, String u, Bitmap f) { events.nav(name, u, false); }
-            @Override public void onPageFinished(WebView v, String u) { events.nav(name, u, true); }
-            @Override public void doUpdateVisitedHistory(WebView v, String u, boolean reload) { events.nav(name, u, false); }
+            @Override public void onPageStarted(WebView v, String u, Bitmap f) { nav(name, u, false); }
+            @Override public void onPageFinished(WebView v, String u) { nav(name, u, true); }
+            @Override public void doUpdateVisitedHistory(WebView v, String u, boolean reload) { nav(name, u, false); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return false; }
             // its process stopped (memory): this page is dropped, not the app (it's made again
             // when it's next asked for)
             @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
                 ui.post(() -> close(name));
-                events.nav(name, "gone:", true);
+                events.nav(name, "gone:", true); lastNav.remove(name);
                 return true;
             }
             // Nobody looks at these pages, so (as on the desktop) they load no pictures, ads or
