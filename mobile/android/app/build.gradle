@@ -49,10 +49,10 @@ android {
     }
 }
 
-repositories {
-    flatDir{
-        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
-    }
+// (the Kotlin library has held the old jdk7 and jdk8 add-ons since 1.8: older libraries still ask for them, and they would be there twice)
+configurations.all {
+    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'
+    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
 }
 
 dependencies {
@@ -64,19 +64,17 @@ dependencies {
     implementation "androidx.media:media:1.7.0"
     // the hidden pages' start scripts (HiddenWebs: addDocumentStartJavaScript)
     implementation "androidx.webkit:webkit:$androidxWebkitVersion"
-    implementation project(':capacitor-android')
+    implementation "androidx.activity:activity:$androidxActivityVersion"
+    implementation "androidx.core:core:$androidxCoreVersion"
     testImplementation "junit:junit:$junitVersion"
     // (unit tests of the parts that use Android itself, run with Android's classes on the computer)
     testImplementation "org.robolectric:robolectric:4.14.1"
     testImplementation "androidx.test:core:1.6.1"
-    // (a stand-in for Capacitor's Bridge, which the plugin asks for Android's context)
+    // (stand-ins for Android's own parts in the tests)
     testImplementation "org.mockito:mockito-core:5.14.2"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
-    implementation project(':capacitor-cordova-android-plugins')
 }
-
-apply from: 'capacitor.build.gradle'
 
 try {
     def servicesJSON = file('google-services.json')

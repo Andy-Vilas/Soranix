@@ -265,10 +265,10 @@ public class NativeApiTest {
     }
 
     @Test public void theEqualizerOffAndOn() throws Exception {
-        TCall off = call("outputEq", "on", false, "pre", 0, "bands", new com.getcapacitor.JSArray(new double[]{ 1, 2, 3 }));
+        TCall off = call("outputEq", "on", false, "pre", 0, "bands", new org.json.JSONArray(java.util.Arrays.asList(1.0, 2.0, 3.0)));
         api.outputEq(off);
         assertEquals("off", off.answer.getString("bands"));
-        TCall on = call("outputEq", "on", true, "pre", 2, "bands", new com.getcapacitor.JSArray(new double[]{ 1, 2 }));
+        TCall on = call("outputEq", "on", true, "pre", 2, "bands", new org.json.JSONArray(java.util.Arrays.asList(1.0, 2.0)));
         api.outputEq(on);
         // (Android's own equalizer isn't there in these tests: the page is told why)
         assertTrue(on.done);

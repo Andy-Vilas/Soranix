@@ -1,6 +1,6 @@
 # Soranix for Android (test)
 
-The Soranix player in an Android app ([Capacitor](https://capacitorjs.com)), with a phone and tablet layout. It runs **the same page files the desktop app serves** (copied in at build time, never forked) and, wherever it can, the desktop's own service code. The desktop app is untouched: nothing in this folder is part of its builds.
+The Soranix player in an Android app, with a phone and tablet layout. It runs **the same page files the desktop app serves** (copied in at build time, never forked) and, wherever it can, the desktop's own service code. The desktop app is untouched: nothing in this folder is part of its builds.
 
 It's a test build: there's no Play Store release. You install it yourself (below).
 
@@ -66,12 +66,11 @@ Needs:
 
 ```
 cd mobile
-npm install
-npm run apk        # copies the page into www/, syncs Capacitor, builds the debug app:
+npm run apk        # copies the page into the app's assets, builds the debug app:
                    # android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-`npm run sync` only copies the page and syncs Capacitor: to build or debug from **Android Studio**, open `mobile/android` after it. The page can be inspected from desktop Chrome (`chrome://inspect`) in debug builds.
+`npm run web` only copies the page: to build or debug from **Android Studio**, open `mobile/android` after it. The page can be inspected from desktop Chrome (`chrome://inspect`) in debug builds.
 
 Only debug builds are set up (signed with Android's debug key); a release build would need a signing key of its own.
 
@@ -93,7 +92,7 @@ npm run coverage   # both, with coverage: the total, and the lines changed since
 
 | File | What it does |
 |---|---|
-| `sync-web.js` | Copies the desktop page's files into `www/` and adds the Android scripts below |
+| `sync-web.js` | Copies the desktop page's files into the app's assets (`android/app/src/main/assets/public`) and adds the Android scripts below |
 | `web/android.js` | The phone layout, touch (tap, long-press, Back), the lock-screen player's connection, the startup sound |
 | `web/android.css` | The phone layout's styles |
 | `web/android-audio.js` | The equalizer, balance and visualizers listen to the player itself (Android can't capture the app's sound) |
@@ -103,7 +102,7 @@ npm run coverage   # both, with coverage: the total, and the lines changed since
 | `web/android-radio.js` | Radio's stations through the relay (HLS piece by piece) |
 | `web/android-tunein.js` | TuneIn's stations and episodes through the relay (HLS piece by piece) |
 | `web/android-local.js` | The Local player: the phone's music library |
-| `web/android-skins.js` | Skins: the built-in ones from `www/skins`, yours in the app's storage |
+| `web/android-skins.js` | Skins: the built-in ones from the app's `skins`, yours in the app's storage |
 | `android/.../MainActivity.java` | Starts the page; lets Spotify's player use Widevine |
 | `android/.../PlayerPageClient.java` | The page's web view rules: Spotify's sign-in coming back, a page that failed to load (`PageRetry.java`), Android stopping the page's process |
 | `android/.../SoranixNative.java` | What the page asks of Android: Blowfish, the keystore, cookies, the hidden pages, the relay, the meter and equalizer, the lock screen |
