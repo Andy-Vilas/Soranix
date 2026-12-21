@@ -494,14 +494,14 @@ setTimeout(async () => {
   const st = document.createElement('style');
   st.id = 'ym-main-heart-style';
   st.textContent = `
-    body.ym-heart-row #tog-shuf {
+    body.ym-heart-off #tog-shuf {
       padding-left: 2px !important;
       padding-right: 2px !important;
       width: 39px !important;
       min-width: 39px !important;
       letter-spacing: -0.5px !important;
     }
-    body.ym-heart-row #tog-rep {
+    body.ym-heart-off #tog-rep {
       width: 21px !important;
       min-width: 21px !important;
       padding-left: 1px !important;
@@ -517,9 +517,9 @@ setTimeout(async () => {
       padding: 0 !important;
       cursor: pointer;
       user-select: none;
-      background: linear-gradient(180deg, #e6e8ec 0%, #c8ccd4 100%);
-      border: 1px solid #2b2e36;
-      box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #8a909c;
+      background: transparent;
+      border: none;
+      box-shadow: none;
       border-radius: 1px;
       box-sizing: border-box;
       z-index: 5;
@@ -541,7 +541,7 @@ setTimeout(async () => {
       fill: #d4a000;
     }
     #ym-main-heart:active {
-      box-shadow: inset 1px 1px 0 #8a909c, inset -1px -1px 0 #ffffff;
+      box-shadow: none;
     }
     #ym-main-heart.liked svg {
       fill: var(--ym-accent, #FFCC00) !important;
@@ -560,28 +560,18 @@ setTimeout(async () => {
   let origShufLeft = null;
 
   function layoutHeartRow(btn) {
-    const shuf = document.getElementById('tog-shuf');
-    const rep = document.getElementById('tog-rep');
-    if (!shuf || !rep || !btn) return;
-
-    if (origShufLeft === null) {
-      origShufLeft = shuf.offsetLeft;
-    }
-
-    const sLeft = Math.max(150, origShufLeft - 3);
-    const sTop = shuf.offsetTop;
-    const sHeight = shuf.offsetHeight || 15;
-
-    shuf.style.setProperty('left', sLeft + 'px', 'important');
-
-    const repLeft = sLeft + 39 + 1;
-    rep.style.setProperty('left', repLeft + 'px', 'important');
-    rep.style.setProperty('top', sTop + 'px', 'important');
-
-    const heartLeft = repLeft + 21 + 1;
-    btn.style.setProperty('left', heartLeft + 'px', 'important');
-    btn.style.setProperty('top', sTop + 'px', 'important');
-    btn.style.setProperty('height', sHeight + 'px', 'important');
+    const m = document.getElementById('w-main');
+    const host = (m && m.querySelector('.zoom')) || m;
+    if (!btn || !host) return;
+    if (btn.parentNode !== host) host.appendChild(btn);
+    btn.style.setProperty('width', '13px', 'important');
+    btn.style.setProperty('min-width', '13px', 'important');
+    btn.style.setProperty('height', '13px', 'important');
+    btn.style.setProperty('left', 'auto', 'important');
+    btn.style.setProperty('right', '7px', 'important');
+    btn.style.setProperty('top', '23px', 'important');
+    btn.style.setProperty('bottom', 'auto', 'important');
+    btn.style.setProperty('z-index', '30', 'important');
   }
 
   function resetHeartRow() {
