@@ -1860,6 +1860,10 @@
   "Discover: artists like __I18N_0__": "Terokai: artis seperti __I18N_0__",
   "Sort": "Isih",
   "The order of your stations here and in the sidebar": "Susunan stesen anda di sini dan di bar sisi",
+  "Allow local network (for Home Assistant on another machine)": "Benarkan rangkaian setempat (untuk Home Assistant pada komputer lain)",
+  "By URL": "Ikut URL",
+  "LOCAL API: LAN ACCESS ON": "API SETEMPAT: AKSES RANGKAIAN HIDUP",
+  "LOCAL API: THIS COMPUTER ONLY": "API SETEMPAT: KOMPUTER INI SAHAJA",
   "@values": {
     "*|Songs": "Lagu",
     "*|Artists": "Artis",

@@ -1904,6 +1904,10 @@
   "They work together: artist:\"Nas\" year:1994": "Их можно сочетать: artist:\"Nas\" year:1994",
   "This service is searched by words only": "В этом сервисе поиск только по словам",
   "Type these in the search box, or click one": "Введите их в поле поиска или щёлкните одну",
+  "Allow local network (for Home Assistant on another machine)": "Разрешить локальную сеть (для Home Assistant на другом компьютере)",
+  "By URL": "По ссылке",
+  "LOCAL API: LAN ACCESS ON": "ЛОКАЛЬНЫЙ API: ДОСТУП ИЗ СЕТИ ВКЛЮЧЁН",
+  "LOCAL API: THIS COMPUTER ONLY": "ЛОКАЛЬНЫЙ API: ТОЛЬКО ЭТОТ КОМПЬЮТЕР",
   "@values": {
     "*|Songs": "Песни",
     "*|Artists": "Исполнители",

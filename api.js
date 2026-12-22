@@ -17,7 +17,7 @@ async function apiStatus() {
   const svc = t ? svcOfRow(t) : curRow();
   const cover = t ? ((t.album?.images || []).reduce((m, i) => (!m || (i.width || 0) > (m.width || 0) ? i : m), null)?.url || row?.imgLarge || row?.img || '') : '';
   let link = '';
-  if (t && typeof songLinkOf === 'function') {
+  if (t && ['yt', 'sc', 'sp'].includes(svc) && typeof songLinkOf === 'function') {   // (the others have no public page)
     link = await songLinkOf({ ...row, uri: t.uri, id: t.id }).catch(() => '');
   }
   const type = !t ? '' : svc === 'yt'

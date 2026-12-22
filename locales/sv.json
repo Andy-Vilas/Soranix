@@ -1904,6 +1904,10 @@
   "Discover: artists like __I18N_0__": "Upptäck: artister som liknar __I18N_0__",
   "Sort": "Sortera",
   "The order of your stations here and in the sidebar": "Ordningen på dina stationer här och i sidofältet",
+  "Allow local network (for Home Assistant on another machine)": "Tillåt lokalt nätverk (för Home Assistant på en annan dator)",
+  "By URL": "Via URL",
+  "LOCAL API: LAN ACCESS ON": "LOKALT API: NÄTVERKSÅTKOMST PÅ",
+  "LOCAL API: THIS COMPUTER ONLY": "LOKALT API: BARA DEN HÄR DATORN",
   "@values": {
     "*|Songs": "låtar",
     "*|Artists": "artister",

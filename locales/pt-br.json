@@ -1904,6 +1904,10 @@
   "Discover: artists like __I18N_0__": "Descobrir: artistas como __I18N_0__",
   "Sort": "Ordenar",
   "The order of your stations here and in the sidebar": "A ordem das suas estações aqui e na barra lateral",
+  "Allow local network (for Home Assistant on another machine)": "Permitir rede local (para o Home Assistant em outro computador)",
+  "By URL": "Por URL",
+  "LOCAL API: LAN ACCESS ON": "API LOCAL: ACESSO PELA REDE LIGADO",
+  "LOCAL API: THIS COMPUTER ONLY": "API LOCAL: SOMENTE ESTE COMPUTADOR",
   "@values": {
     "*|Songs": "músicas",
     "*|Artists": "artistas",

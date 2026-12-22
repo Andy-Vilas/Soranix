@@ -655,11 +655,7 @@ async function ytLyrics(t, info) {
       const j = await fetchLyrics(p);
       if (j) return j;
     }
-    if (h === 'radio-browser.info') {
-    const m = seg.join('/').match(/\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/i);
-    return m ? { svc: 'rb', kind: 'station', id: m[1].toLowerCase(), raw: s } : null;
-  }
-  return null;
+    return null;
   });
 }
 // "Artist - Song (Official Video) [4K] | Album" by "ArtistVEVO" -> { name: "Song", artist: "Artist" }
