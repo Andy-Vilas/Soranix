@@ -256,7 +256,9 @@ function loadSDK() {
   document.head.appendChild(s);
 }
 function initPlayer() {
-  if (S.player) return;
+  // (Spotify Free plays through YouTube Music: Spotify's own player can't play for it, and would
+  //  take its place if it finished loading after a switch to Free)
+  if (S.player || (typeof spfOn === 'function' && spfOn())) return;
   const p = new Spotify.Player({ name: 'Soranix', getOAuthToken: cb => getToken().then(cb).catch(() => {}), volume: S.vol / 100 });
   S.player = p;
   p.addListener('ready', ({ device_id }) => { S.deviceId = device_id; showMsg('SORANIX READY - PRESS PLAY', 2500); switchDone('Spotify'); mixResume(); if (typeof remoteResume === 'function') remoteResume(); });
@@ -2630,6 +2632,10 @@ async function boot() {
   startupSound();      // Settings > Startup sound
   requestAnimationFrame(frame);
   const p = new URLSearchParams(location.search);
+  // the page's other scripts first (spf.js, local.js... load after this file): without them
+  // Spotify Free isn't known yet and Spotify's own player was started for it. (The desktop's
+  // wait for the monitor list below used to give them the time; the Android app has none.)
+  if (document.readyState === 'loading') await new Promise(r => addEventListener('DOMContentLoaded', r, { once: true }));
   // Spotify or YouTube Music (coming back from Spotify's login page: Spotify, of course)
   // (Choose your music opens on the player's monitor: the monitors must be known first)
   await Promise.race([S.displaysReady, sleep(1500)]);
