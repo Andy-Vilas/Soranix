@@ -910,5 +910,14 @@
   "__I18N_0__ - Popular tracks",
   "By URL",
   "LOCAL API: LAN ACCESS ON",
-  "LOCAL API: THIS COMPUTER ONLY"
+  "LOCAL API: THIS COMPUTER ONLY",
+  "Play your Jellyfin server",
+  "Jellyfin login",
+  "Add to Jellyfin favorites",
+  "From your Jellyfin server (lyrics in the song file or an .lrc file next to it)",
+  "OTHER WINDOWS: FRAMED",
+  "OTHER WINDOWS: PLAIN",
+  "Your Jellyfin server (version 10.9 or newer).",
+  "The address is the one you open Jellyfin with in your browser, for example http://192.168.1.10:8096 or https://jellyfin.example.com.",
+  "Your password is only used to log in and is not saved."
 ]
