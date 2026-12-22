@@ -119,6 +119,79 @@ if (!window.__sx) window.__sx = (() => {
     };
   const cards = j => [...walk(j, 'musicTwoRowItemRenderer').map(two), ...walk(j, 'musicResponsiveListItemRenderer').map(r => (x => x && { ...x, kind: 'track' })(song(r)))].filter(Boolean);
 
+  // a video that says it's another version ("| Reggae Cover", "(Official Live Video)") only matches a
+  // song that says so too: otherwise the original played instead of the video you picked (#106)
+  const sameVersion = (video, song) => {
+    const OTHER = /\b(reggae|cover|remix|live|acoustic|instrumental|karaoke|slowed|sped up|nightcore|8d|mashup|bootleg|orchestral|piano version|metal version|jazz version|lo-?fi)\b/gi;
+    const has = x => new Set((String(x).match(OTHER) || []).map(w => w.toLowerCase()));
+    const s = has(song);
+    return [...has(video)].every(w => s.has(w));
+  };
+
+  // any YouTube video's details as a song row (none: private, removed or blocked here)
+  const videoOf = d => {
+    if (!d?.videoId || !d.title) return null;
+    const t = d.thumbnail?.thumbnails || [];
+    return { videoId: d.videoId, type: d.musicVideoType || '', title: d.title, artists: [String(d.author || '').replace(/ - Topic$/, '')].filter(Boolean), album: '', albumId: '',
+      dur: (Number(d.lengthSeconds) || 0) * 1000, img: t[0]?.url || '', imgLarge: t.at(-1)?.url || '' };
+  };
+
+  // YouTube Music joins a song of its own onto the end of the one playing. When Soranix plays the
+  // next one itself, that song could be heard for a moment (#113): from just before the end, another
+  // song than this one is silent until Soranix's own is loaded (or 10 s have passed)
+  const unhold = () => {
+    const h = window.__sxHold; if (!h) return;
+    clearInterval(h.t); window.__sxHold = null;
+    if (h.el) h.el.muted = false;
+  };
+  const hold = id => {
+    unhold();
+    const h = window.__sxHold = { until: Date.now() + 10000, el: null, t: 0 };
+    h.t = setInterval(() => {
+      if (Date.now() > h.until) return unhold();
+      const now = P()?.getVideoData?.()?.video_id, el = V();
+      if (!now || now === id || !el || el.muted) return;
+      el.muted = true; h.el = el;
+    }, 40);
+  };
+
+  // a song of YouTube Music's queue (its own page's, or its answer about one)
+  const panelSong = (p, id) => {
+    const by = p.longBylineText?.runs || [], thumbs = p.thumbnail?.thumbnails || [];
+    const who = by.filter(x => /ARTIST|USER_CHANNEL|PODCAST/.test(pageType(x))).map(x => x.text);
+    return { videoId: p.videoId || String(id), type: p.navigationEndpoint?.watchEndpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType || '',
+      title: txt(p.title), artists: who.length ? who : [txt(p.shortBylineText)].filter(Boolean), album: albumRun(by)?.text || '', albumId: albumIdOf(by),
+      dur: toMs(txt(p.lengthText)), img: thumbs[0]?.url || '', imgLarge: big(thumbs.at(-1)?.url) };
+  };
+  // What YouTube Music's autoplay plays next, from its page's queue: what follows the song it's at
+  // there, then the songs autoplay adds. A song Soranix loaded isn't in that queue: it goes on
+  // from where it was (#102)
+  const comingUp = (q, playing) => {
+    if (!q) return [];
+    const row = x => x?.playlistPanelVideoRenderer || x?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer;
+    const all = [...(q.items || []), ...(q.autoplay ? q.automixItems || [] : [])].map(row), sel = q.selectedItemIndex ?? -1;
+    const at = all.findIndex((p, i) => i > sel && p?.videoId === playing);
+    return all.slice((at < 0 ? sel : at) + 1).filter(p => p?.videoId && txt(p.title)).slice(0, 50);
+  };
+  const pageQueue = () => { const s = document.querySelector('ytmusic-player-queue')?.queue?.store; return (s?.getState || s?.store?.getState)?.call(s?.getState ? s : s?.store)?.queue; };
+
+  // your thumb on a song, in YouTube Music's answer about it: LIKE, DISLIKE or '' (none)
+  const thumbOf = (j, id) => { const s = walk(j, 'likeButtonRenderer').find(b => b.target?.videoId === id)?.likeStatus; return s === 'LIKE' || s === 'DISLIKE' ? s : ''; };
+
+  // Where the song is, and how long it is. YouTube Music joins its next song onto the one playing,
+  // and the page's <video> then counts on through both (4:14 when the new song is at 0:15), so the
+  // player's own clock is asked. Its length grows too just before the join, while the next song
+  // loads: the song's own length then (#102)
+  const clock = (p, v) => {
+    const num = (f, el) => { let n; try { n = f(); } catch {} return Number.isFinite(n) ? n : Number.isFinite(el) ? el : 0; };
+    const pos = num(() => p.getCurrentTime(), v?.currentTime);
+    let dur = num(() => p.getDuration(), v?.duration), of = null;
+    try { of = p.getPlayerResponse()?.videoDetails; } catch {}
+    const len = of && of.videoId === p.getVideoData?.()?.video_id ? Number(of.lengthSeconds) || 0 : 0;
+    if (len && dur - len > 2) dur = len;
+    return { pos: Math.round(pos * 1000), dur: Math.round(dur * 1000) };
+  };
+
   return {
     hello() { return { signedIn: !!window.ytcfg?.get?.('LOGGED_IN'), hasPlayer: !!P()?.getPlayerState }; },
     state() {
@@ -148,7 +221,7 @@ if (!window.__sx) window.__sx = (() => {
       } catch {}
       return {
         id: d.video_id || '', ps: p.getPlayerState(), ad: p.classList.contains('ad-showing'),
-        pos: v ? Math.round(v.currentTime * 1000) : 0, dur: v && isFinite(v.duration) ? Math.round(v.duration * 1000) : 0,
+        ...clock(p, v),
         kbps, khz,
         // the video's own details are always current; the media info (album, cover) only when
         // it's about the same song (it can lag behind after a song is loaded directly)
@@ -188,7 +261,7 @@ if (!window.__sx) window.__sx = (() => {
       const by = (dash ? t.split(/\s-\s/)[0] : String(artist)).toLowerCase();
       const sameArtist = s => s.artists.some(a => { a = a.toLowerCase(); return a.length > 1 && (by.includes(a) || a.includes(by)); });
       const list = songs(await call('search', { query: dash ? t : `${t} ${artist}`, params: 'EgWKAQIIAWoMEA4QChADEAQQCRAF' }))
-        .filter(s => s.type === 'MUSIC_VIDEO_TYPE_ATV' || !s.type);
+        .filter(s => (s.type === 'MUSIC_VIDEO_TYPE_ATV' || !s.type) && sameVersion(title, s.title));
       // only a sure match: same title (version included) and the same artist; otherwise the
       // upload itself plays (game soundtracks, slowed edits and the like often have no song)
       return list.find(s => noFeat(clean(s.title)).toLowerCase() === name && sameArtist(s)) || null;
@@ -209,7 +282,17 @@ if (!window.__sx) window.__sx = (() => {
       P()?.setVolume(v); P()?.unMute?.(); const el = V(); if (el) el.muted = false;
     },
     next() { P()?.nextVideo(); }, prev() { P()?.previousVideo(); },
-    load(id, startMs) { P()?.loadVideoById(String(id), (Number(startMs) || 0) / 1000); },
+    load(id, startMs) { unhold(); P()?.loadVideoById(String(id), (Number(startMs) || 0) / 1000); },
+    coming() { return comingUp(pageQueue(), P()?.getVideoData?.()?.video_id).map(p => panelSong(p)); },
+    // play a song of the page's queue there, so autoplay goes on from it (one that's gone: just that song)
+    jump(id) {
+      unhold();
+      const el = [...document.querySelectorAll('ytmusic-player-queue-item')].filter(x => x.data?.videoId === String(id)).pop()?.querySelector('ytmusic-play-button-renderer');
+      if (el) el.click(); else P()?.loadVideoById(String(id));
+      return !!el;
+    },
+    // this song is about to end and Soranix has the next one: YouTube Music's own pick isn't heard
+    hold(id) { hold(String(id)); return true; },
     // get a song ready without playing it (a mixed playlist switching over in a moment)
     cue(id) { P()?.cueVideoById(String(id)); return true; },
     async search(q) {
@@ -330,13 +413,10 @@ if (!window.__sx) window.__sx = (() => {
     },
     // one song or video by its id (a pasted / copied link): the same request the queue uses
     async song(id) {
-      const p = walk(await call('music/get_queue', { videoIds: [String(id)] }), 'playlistPanelVideoRenderer')[0];
-      if (!p) return null;
-      const by = p.longBylineText?.runs || [], thumbs = p.thumbnail?.thumbnails || [];
-      const who = by.filter(x => /ARTIST|USER_CHANNEL|PODCAST/.test(pageType(x))).map(x => x.text);
-      return { videoId: p.videoId || String(id), type: p.navigationEndpoint?.watchEndpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType || '',
-        title: txt(p.title), artists: who.length ? who : [txt(p.shortBylineText)].filter(Boolean), album: albumRun(by)?.text || '', albumId: albumIdOf(by),
-        dur: toMs(txt(p.lengthText)), img: thumbs[0]?.url || '', imgLarge: big(thumbs.at(-1)?.url) };
+      const p = walk(await call('music/get_queue', { videoIds: [String(id)] }).catch(() => null), 'playlistPanelVideoRenderer')[0];
+      // (a video that isn't music has no place in YouTube Music's queue: its own details)
+      if (!txt(p?.title)) return videoOf((await call('player', { videoId: String(id) }))?.videoDetails);
+      return panelSong(p, id);
     },
     async playlists() {
       return browseAll('FEmusic_liked_playlists', j => walk(j, 'musicTwoRowItemRenderer').map(r => {
@@ -350,6 +430,8 @@ if (!window.__sx) window.__sx = (() => {
     // Liked music and your playlists: the same requests the website's own buttons send
     async like(ids) { for (const id of ids || []) await call('like/like', { target: { videoId: String(id) } }); return true; },
     async unlike(ids) { for (const id of ids || []) await call('like/removelike', { target: { videoId: String(id) } }); return true; },
+    async dislike(ids) { for (const id of ids || []) await call('like/dislike', { target: { videoId: String(id) } }); return true; },
+    async thumb(id) { return thumbOf(await call('next', { videoId: String(id) }), String(id)); },
     async addToPlaylist(pid, ids) {
       const j = await call('browse/edit_playlist', { playlistId: String(pid), actions: (ids || []).map(v => ({ action: 'ACTION_ADD_VIDEO', addedVideoId: String(v), dedupeOption: 'DEDUPE_OPTION_SKIP' })) });
       if (j?.status && j.status !== 'STATUS_SUCCEEDED') throw new Error('YouTube Music did not add them (' + String(j.status).replace(/^STATUS_/, '').toLowerCase() + ')');

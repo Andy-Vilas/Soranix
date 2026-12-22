@@ -135,7 +135,7 @@ function skinGenPlan(at) {
   return { grip, rows, titleUnder: off(26) < off(127) };
 }
 function skinGenFromPlaylist(p) {
-  if (!p || !skinGenFill() || p.width < 280 || p.height < 110) return null;
+  if (!p || !skinGenFill() || p.width < 276 || p.height < 110) return null;
   const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; return [c, g]; };
   const [, sg] = canvas(p.width, p.height); sg.drawImage(p, 0, 0);
   const px = sg.getImageData(0, 0, p.width, p.height).data;
@@ -198,6 +198,9 @@ async function skinApply(name) {
   if (col.headBg && !(skinContrast(col.btnText, col.headBg) >= 3))
     col.btnText = [col.headText, '#ffffff', '#000000'].find(t => t && skinContrast(t, col.headBg) >= 4.5) || col.headText;
   Object.assign(col, skinTabOn(col));
+  col.plNormal = skinReadable(col.plBg, 2, col.plNormal, col.plCurrent);   // (a playlist in its background's colour can't be read)
+  const win = skinWinPieces(img, col);   // (buttons, scrollbars: skin-windows.js)
+  Object.assign(col, skinWinColors(col, win.face)); [col.lamp, col.lamp2] = win.lamp || []; col.lampMix = skinLight(col.winBg) ? 'multiply' : 'screen';   // (words under it stay readable)
   const eq = img.eqmain;
   col.eqLine = skinPixel(eq, 115, 294 + 9) || '#f0d020';
   const g = img.gen, p = img.pledit;
@@ -215,22 +218,27 @@ async function skinApply(name) {
       gBL: skinCut(g, 0, 42, 125, 14), gBR: skinCut(g, 0, 57, 125, 14), gB: skinCut(g, 127, 72, 25, 14),
       gL: skinCut(g, 127, 42, 11, 29), gR: skinCut(g, 139, 42, 8, 29), gClose: skinCut(g, 148, 42, 9, 9),
     } : fromPl ? fromPl.cut : {}),
+    ...win.cut,
   };
-  Object.assign(SKIN, { on: true, name, img, url, cut, colors: col, vis: skinVisColors(skinText(files['viscolor.txt'])) });
+  // (its mouse cursors, by name)
+  const curs = Object.fromEntries(Object.entries(files).filter(([n]) => /\.(cur|ani)$/.test(n)).map(([n, b]) => [n.replace(/\.\w+$/, ''), b]));
+  Object.assign(SKIN, { on: true, name, img, url, cut, curs, colors: col, vis: skinVisColors(skinText(files['viscolor.txt'])) });
   const r = document.documentElement.style;
   for (const [k, u] of Object.entries(url)) r.setProperty('--sk-' + k, `url(${u})`);
   for (const [k, u] of Object.entries(cut)) if (u) r.setProperty('--sc-' + k, `url(${u})`);
   for (const [k, c] of Object.entries(col)) if (c) r.setProperty('--sk-c-' + k, c);
+  if (SKIN.vis?.length) r.setProperty('--sk-c-visBg', SKIN.vis[0]);
   if (fromPl) r.setProperty('--sk-gfb', fromPl.rows);   // (the bottom's height, in the skin's pixels)
   let st = $('#skin-css'); if (!st) { st = document.createElement('style'); st.id = 'skin-css'; document.head.appendChild(st); }
-  st.textContent = SKIN_CSS;
+  st.textContent = SKIN_CSS + SKIN_WIN_CSS;
   document.body.classList.add('skinned');
   document.body.classList.toggle('sk-gen', !!cut.gTL);
   document.body.classList.toggle('sk-genfill', !!fromPl);   // (the frame is made from the playlist's: skinGenFromPlaylist)
   document.body.classList.toggle('sk-pl', !!p && !!cut.plTL);
+  document.body.classList.toggle('sk-glow', !skinLight(col.lcdBg, 40)); document.body.classList.toggle('sk-lamp', !!col.lamp);
   document.body.classList.toggle('sk-eq', !!eq);
   document.body.classList.toggle('sk-ownlogo', !LS.get('skinBadge', false));
-  skinRefresh();
+  skinTitles(); skinCursors(); skinRefresh();
   LS.set('skin', name);
   // the lyrics take the skin's colours too (unless another lyrics theme was picked)
   if (typeof setLyricsTheme === 'function') { const t = LS.get('lyrTheme', 'green'); setLyricsTheme(t === 'green' ? 'skin' : t, true); }
@@ -255,8 +263,9 @@ function skinOff(keepName) {
   const r = document.documentElement.style;
   for (const k of [...r]) if (k.startsWith('--sk-') || k.startsWith('--sc-')) r.removeProperty(k);
   $('#skin-css')?.remove();
-  document.body.classList.remove('skinned', 'sk-gen', 'sk-genfill', 'sk-pl', 'sk-eq', 'sk-ownlogo');
-  Object.assign(SKIN, { on: false, name: '', img: {}, url: {}, cut: {}, colors: {}, vis: [] });
+  document.body.classList.remove('skinned', 'sk-gen', 'sk-genfill', 'sk-pl', 'sk-eq', 'sk-ownlogo', 'sk-glow', 'sk-lamp', 'sk-vz', 'sk-vzl');
+  Object.assign(SKIN, { on: false, name: '', img: {}, url: {}, cut: {}, curs: {}, colors: {}, vis: [] });
+  skinTitles(); skinCursors();
   if (typeof setLyricsTheme === 'function' && LS.get('lyrTheme', 'green') === 'skin') setLyricsTheme('skin', true);   // (shows Default)
   if (typeof setChatTheme === 'function' && (LS.get('chatTheme') || LS.get('lyrTheme', 'green')) === 'skin') setChatTheme('skin', true);
   if (!keepName) { LS.set('skin', ''); skinRefresh(); }
@@ -313,8 +322,6 @@ function skinEqCurve(c, W, H, pts) {
 
 /* ---- main menu > Skins, and dropping a .wsz on Soranix */
 let SKIN_LIST = [], SKIN_BUILTIN = [];
-// the skin Soranix wears until you pick another (one of the skins that come with it)
-const SKIN_DEFAULT = 'Classic.wsz';
 async function skinItems() {
   try { SKIN_LIST = await window.desktop.skins('list'); } catch { SKIN_LIST = []; }
   try { SKIN_BUILTIN = await window.desktop.skins('builtin'); } catch { SKIN_BUILTIN = []; }
@@ -323,7 +330,7 @@ async function skinItems() {
   return [
     { label: 'Soranix (no skin)', check: !SKIN.on, fn: () => { skinOff(); showMsg('SKIN: SORANIX', 1500); } },
     // the classic one and its colours first, then the rest that come with Soranix
-    ...SKIN_BUILTIN.filter(n => /^Classic\b/i.test(n)).sort((a, b) => (b === SKIN_DEFAULT) - (a === SKIN_DEFAULT)).map(item),
+    ...SKIN_BUILTIN.filter(n => /^Classic\b/i.test(n)).sort((a, b) => (b === 'Classic.wsz') - (a === 'Classic.wsz')).map(item),
     ...SKIN_BUILTIN.filter(n => !/^Classic\b/i.test(n)).map(item),
     ...(mine.length ? ['-', ...mine.map(item)] : []),
     '-',
@@ -361,9 +368,8 @@ function skinStart() {
   }, true);
   // (the windows stay hidden until it's on: no flash of Soranix's own look on start or when
   // switching service, which restarts the page)
-  // Soranix wears the Classic skin by default (once for everyone; "Soranix (no skin)" in
-  // Skins still takes it off, and that choice stays)
-  if (!LS.get('skinDefV1')) { LS.set('skinDefV1', true); if (!LS.get('skin', '')) LS.set('skin', SKIN_DEFAULT); }
+  // A new installation starts with Soranix's own look, "Soranix (no skin)": its buttons have their names on
+  // them, easier to learn than Winamp's. (Up to 1.0.349 it was the Classic skin; who wears a skin keeps it.)
   const n = LS.get('skin', ''); if (n) SKIN.ready = skinApply(n).catch(e => { console.warn('skin:', e); window.__skinErr = String(e?.stack || e); skinOff(); });
 }
 
@@ -463,6 +469,7 @@ body.skinned #w-main.minibar .mini-body > *{pointer-events:auto}
 body.skinned #w-main.minibar .mini-marq{left:80px;top:3px;width:46px;height:8px;background:none}
 body.skinned #w-main.minibar .mini-marq span{top:1px;color:var(--sk-c-text);fill:var(--sk-c-text)}
 body.skinned #w-main.minibar .mini-marq span.pxfallback{top:0;font-size:7px;line-height:8px}
+body.skinned.txtfont #w-main.minibar .mini-marq span.pxfallback{line-height:1}
 body.skinned #w-main.minibar .mini-time{left:128px;top:3px;width:30px;height:8px;padding-top:1px;color:var(--sk-c-text);
   background:var(--sk-titlebar) -125px -32px no-repeat}   /* (a blank piece of the same display, over the skin's own colon) */
 body.skinned #w-main.minibar .mini-time *{fill:var(--sk-c-text)}
@@ -574,11 +581,11 @@ body.skinned.sk-gen .win.lib > .title .tname,body.skinned.sk-gen .classic:is(#w-
    colour over the bar, a blur of .2 px); the page's own pixel-font svg (.pxs) is hidden here */
 body.skinned.sk-gen .win.lib > .title .tname .pxs,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname .pxs{display:none}
 body.skinned.sk-gen .win.lib > .title .tname::after,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname::after{content:attr(data-txt);font:8.1px/1 SxTitle;display:inline-block;vertical-align:middle;position:relative;opacity:.62;filter:blur(.2px)}
-body.skinned.sk-gen .win.lib > .title .tname{font-size:0}   /* (these titles are plain text without a skin; here their letters are drawn from data-txt) */
+body.skinned.sk-gen .win.lib > .title .tname{font-size:0;letter-spacing:0}   /* (these titles are plain text without a skin; here their letters are drawn from data-txt) */
 /* only the frame has crisp pixels: covers and other pictures inside are drawn smoothly, as without a skin */
 body.skinned.sk-gen .win.lib > :not(.title){image-rendering:auto}
 body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname::after{top:1.5px}
-body.skinned.sk-gen .win.lib > .title .tname::after{top:0}
+body.skinned.sk-gen .win.lib > .title .tname::after{top:0;letter-spacing:1px}
 /* the plate round the title's text (its end caps) takes the window's state like the bars do: a window without the focus is dim all through
    (it was bright at the text and dim in the bars) */
 body.skinned.sk-gen .win.lib:not(.active) > .title .tname,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz):not(.active) .title .tname{
@@ -595,6 +602,9 @@ body.skinned.sk-genfill :is(.win.lib,.win.dlg) > .title,body.skinned.sk-genfill 
 body.skinned.sk-genfill .win.lib{padding:0 calc(12px*var(--z,1)) calc(var(--sk-gfb)*1px*var(--z,1)) calc(12px*var(--z,1));
   background-size:calc(31px*var(--z,1)) calc(var(--sk-gfb)*1px*var(--z,1)),calc(35px*var(--z,1)) calc(var(--sk-gfb)*1px*var(--z,1)),calc(25px*var(--z,1)) calc(var(--sk-gfb)*1px*var(--z,1)),calc(12px*var(--z,1)) calc(29px*var(--z,1)),calc(12px*var(--z,1)) calc(29px*var(--z,1)),auto}
 body.skinned.sk-genfill :is(.win.lib,.win.dlg) > .title .tname,body.skinned.sk-genfill .classic:is(#w-eq,#w-qu,#w-vz) .title .tname{margin:0 auto;align-self:flex-start;height:14px;line-height:14px}
+/* this frame has only the bar's stripes, no plate for a title: one in the playlist's own colours, so the letters can be read */
+body.skinned.sk-genfill :is(.win.lib,.win.dlg) > .title .tname,body.skinned.sk-genfill .classic:is(#w-eq,#w-qu,#w-vz) .title .tname{padding:0 5px;background:linear-gradient(var(--sk-c-plBg),var(--sk-c-plBg)) 0 2px/100% 10px no-repeat!important;color:var(--sk-c-plNormal)}
+body.skinned.sk-genfill .title .tname::after{opacity:.85!important}
 body.skinned.sk-genfill :is(.win.lib,.win.dlg) > .title .tbtn,body.skinned.sk-genfill .classic:is(#w-eq,#w-qu,#w-vz) .title .tbtn{top:3px}
 body.skinned.sk-genfill :is(.win.lib,.win.dlg) > .title .tbtn[data-act=close],body.skinned.sk-genfill .classic:is(#w-eq,#w-qu,#w-vz) .title .tbtn[data-act=close],body.skinned.sk-genfill .win.dlg > .title .tbtn[data-x]{right:2px}
 body.skinned.sk-genfill :is(.win.lib,.win.dlg) > .title .tbtn:not([data-act=close]):not([data-x]),body.skinned.sk-genfill .classic:is(#w-eq,#w-qu,#w-vz) .title .tbtn:not([data-act=close]){right:12px}

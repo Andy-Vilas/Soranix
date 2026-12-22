@@ -152,9 +152,11 @@
   // ---- loading a desktop file: its source, run with the stand-ins above
   // (no DNS lookups here: Radio Browser's list of servers falls back to its fixed one)
   const dns_ = { promises: { resolve4: async () => { throw new Error('not on Android'); }, reverse: async () => [] } };
+  // (your own server's certificate: Android itself decides, there's no Soranix question about it here)
+  const trust_ = { look: async () => null, serverFetch: (url, opts) => fetch_(url, opts) };
   function run(src, local) {
     const mod = { exports: {} };
-    const req = name => ({ fs: fs_, path: path_, crypto: crypto_, dns: dns_, electron: electron_, './package.json': { version: '1.0.0' }, ...local })[name]
+    const req = name => ({ fs: fs_, path: path_, crypto: crypto_, dns: dns_, electron: electron_, './server-trust.js': trust_, './package.json': { version: '1.0.0' }, ...local })[name]
       ?? (() => { throw new Error('not on Android: ' + name); })();
     new Function('require', 'module', 'exports', 'Buffer', 'fetch', 'process', src)(req, mod, mod.exports, Buf, fetch_, { platform: 'android', env: {}, versions: { chrome: CHROME } });
     return mod.exports;

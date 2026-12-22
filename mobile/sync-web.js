@@ -3,11 +3,13 @@
 const fs = require('fs'), path = require('path');
 // (SORANIX_WWW: somewhere else, for the tests: test/www.test.js)
 const ROOT = path.join(__dirname, '..'), OUT = process.env.SORANIX_WWW || path.join(__dirname, 'android', 'app', 'src', 'main', 'assets', 'public');
-const FILES = ['ytm-bridge.js', 'soundcloud-main.js', 'navidrome-main.js', 'plex-main.js', 'radio-main.js', 'tunein-main.js', 'eq-frame.js', 'pandora-core.js', 'index.html', 'i18n.js', 'app.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'plex.js', 'radio.js', 'tunein.js', 'search-commands.js', 'services.js', 'remote.js', 'api.js', 'pandora.js',
-  'import-dl.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json', 'jellyfin.js', 'yandex.js'];
+const FILES = ['ytm-bridge.js', 'navidrome-main.js', 'plex-main.js', 'radio-main.js', 'tunein-main.js', 'eq-frame.js', 'pandora-core.js', 'index.html', 'i18n.js', 'app.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'plex.js', 'radio.js', 'tunein.js', 'search-commands.js', 'services.js', 'remote.js', 'api.js', 'pandora.js',
+  'import-dl.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json', 'jellyfin.js', 'yandex.js',
+  'display-layout.js', 'skin-windows.js', 'viz-more.js', 'list-sort.js', 'text-fonts.js', 'settings-win.js', 'guide.js'];
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 for (const f of FILES) fs.copyFileSync(path.join(ROOT, f), path.join(OUT, f));
+fs.copyFileSync(path.join(__dirname, 'soundcloud-main.js'), path.join(OUT, 'soundcloud-main.js'));   // (the Android app's own, for now)
 for (const dir of ['icons', 'vendor', 'locales']) fs.cpSync(path.join(ROOT, dir), path.join(OUT, dir), { recursive: true });
 // the skins that come with Soranix, and their list (android-skins.js reads it)
 fs.mkdirSync(path.join(OUT, 'skins'));

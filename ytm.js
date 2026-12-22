@@ -11,7 +11,7 @@ const WEB = {
   // hue: the service's colour; lf: lightness factor (SoundCloud: the text green #3f3 becomes exactly #FF5500)
   ytm: { name: 'YouTube Music', up: 'YOUTUBE MUSIC', pre: 'ytm:', row: 'yt', cls: 'svc-ytm', hue: 0, lf: 1, logo: 'redLogo3', logoColor: '#FF0033', queue: 'myQueueYT', liked: 'Liked music' },
   // (snap: every ordinary text green, whatever its exact shade, becomes exactly #FF5500)
-  sc: { name: 'SoundCloud', up: 'SOUNDCLOUD', pre: 'sc:', row: 'sc', cls: 'svc-sc', color: '#FF9F27', snap: true, logo: 'scLogo5', logoColor: '#FF9F27', queue: 'myQueueSC', liked: 'Likes', edit: true, likeOn: 'Like on SoundCloud', likeOff: 'Remove from Likes' },
+  sc: { name: 'SoundCloud', up: 'SOUNDCLOUD', pre: 'sc:', row: 'sc', cls: 'svc-sc', color: '#FF9F27', snap: true, logo: 'scLogo5', logoColor: '#FF9F27', queue: 'myQueueSC', liked: 'Likes', edit: true, likeOn: 'Like on SoundCloud', likeOff: 'Unlike on SoundCloud' },
   lf: { name: 'Local player', up: 'LOCAL PLAYER', pre: 'file:', row: 'lf', cls: 'svc-lf', color: '#4cc9f0', snap: true, logo: 'lfLogo1', logoColor: '#4cc9f0', queue: 'myQueueLF', liked: 'All songs' },
   // Navidrome (your own music server, Subsonic API: navidrome.js), violet
   nd: { name: 'Navidrome', up: 'NAVIDROME', pre: 'nd:', row: 'nd', cls: 'svc-nd', color: '#B07CFF', snap: true, logo: 'ndLogo2', logoColor: '#B07CFF', queue: 'myQueueND', liked: 'Starred songs', edit: true, likeOn: 'Star on Navidrome', likeOff: 'Unstar' },
@@ -54,10 +54,10 @@ function ytVolHue(v) {
   return Math.round(((w.volFrom + (w.volTo - w.volFrom) * t) % 360 + 360) % 360);
 }
 // (errors arrive as "Error invoking remote method 'sc': Error: ...": only the message itself is kept)
-/* ---------- SoundCloud's player (like Aurora): SoundCloud's own stream links, played here ----------
-   main.js asks SoundCloud's web API for the song's stream (a plain file, or HLS, which hls.js plays);
-   no SoundCloud page runs for this. It answers the same calls as the YouTube Music window does
-   (state, play, pause, seek...), so the rest of Soranix treats both alike. */
+/* ---------- SoundCloud's player ----------
+   soundcloud-main.js asks SoundCloud's official API for the song's stream (HLS, which hls.js plays,
+   or a plain file), and the music comes straight from SoundCloud. It answers the same calls as the
+   YouTube Music window does (state, play, pause, seek...), so the rest of Soranix treats both alike. */
 const SCP = { a: null, hls: null, id: '', meta: null, ended: false, err: '', cued: null };
 function scAudio() {
   if (SCP.a) return SCP.a;
@@ -81,6 +81,13 @@ const loadHlsJs = () => window.Hls ? Promise.resolve() : new Promise((ok, no) =>
   const s = document.createElement('script'); s.src = 'vendor/hls.min.js'; s.onload = ok; s.onerror = () => no(new Error('could not load the HLS player'));
   document.head.appendChild(s);
 });
+// SoundCloud asks apps to name who uploaded the song and to link to its page: under the title in Now Playing
+function scCredit() {
+  const el = $('#np-sc'), m = YT.on && YT.svc === 'sc' && S.track ? SCP.meta : null;
+  if (!el) return;
+  el.hidden = !m?.url; if (!m?.url) return;
+  el.href = 'https://soundcloud.com' + m.url; el.textContent = `Uploaded by ${m.uploader || m.artists?.[0] || '?'} \u2022 Listen on SoundCloud`;
+}
 const scApi = (fn, ...args) => window.desktop.scapi(fn, args);
 const SC_LOCAL = {
   async hello() { return { signedIn: await scApi('signedIn').catch(() => false), hasPlayer: true }; },
@@ -99,6 +106,7 @@ const SC_LOCAL = {
   pause() { SCP.a?.pause(); },
   seek(ms) { if (SCP.a) { SCP.a.currentTime = Math.max(0, Number(ms) || 0) / 1000; SCP.ended = false; } },
   vol(v) { scAudio().volume = Math.max(0, Math.min(1, Number(v) / 100)); },
+  stop() {},   // (nothing runs in the background)
   next() {}, prev() {},   // (Soranix picks the songs itself)
   // play a song: its stream from SoundCloud (got ready in advance when it's the next one)
   async load(id, startMs) {
@@ -106,12 +114,13 @@ const SC_LOCAL = {
     const s = SCP.cued?.id === String(id) && Date.now() - SCP.cued.at < 60000 ? SCP.cued.s : await scApi('stream', String(id));
     SCP.cued = null;
     SCP.hls?.destroy(); SCP.hls = null;
-    SCP.id = String(id); SCP.meta = s.track; SCP.ended = false; SCP.err = '';
+    SCP.id = String(id); SCP.meta = s.track; SCP.ended = false; SCP.err = ''; scCredit();
     const mime = String(s.mime || '');
     SCP.kbps = /mp4a/i.test(mime) ? 160 : /opus/i.test(mime) ? 64 : 128;
     SCP.khz = /opus/i.test(mime) ? 48 : 44;
     a.crossOrigin = 'anonymous'; // (each song asks for the cross-site read again)
-    if (s.hls && !a.canPlayType('application/vnd.apple.mpegurl')) {
+    // (js: always hls.js. The browser's own HLS can't play SoundCloud's MP3 lists)
+    if (s.hls && (s.js || !a.canPlayType('application/vnd.apple.mpegurl'))) {
       await loadHlsJs();
       if (!window.Hls?.isSupported()) throw new Error('this computer cannot play SoundCloud streams');
       const h = SCP.hls = new window.Hls({ startPosition: (Number(startMs) || 0) / 1000 });
@@ -127,7 +136,10 @@ const SC_LOCAL = {
         }
       });
       h.on(window.Hls.Events.ERROR, (_e, d) => { if (d.fatal) { SCP.err = d.details || 'stream failed'; SCP.ended = true; } });
-      h.loadSource(s.url); h.attachMedia(a);
+      // (the list of the song's pieces: at its own address, or given as text)
+      if (SCP.blob) URL.revokeObjectURL(SCP.blob);
+      SCP.blob = s.list ? URL.createObjectURL(new Blob([s.list], { type: 'application/vnd.apple.mpegurl' })) : '';
+      h.loadSource(SCP.blob || s.url); h.attachMedia(a);
     } else {
       a.src = s.url;
       fetch(s.url, { method: 'HEAD' }).then(r => {
@@ -146,15 +158,12 @@ const SC_LOCAL = {
   // get the next song's stream ready (asked a little before it's needed)
   async cue(id) { try { SCP.cued = { id: String(id), at: Date.now(), s: await scApi('stream', String(id)) }; } catch {} return true; },
 };
-// the SoundCloud window: only for signing in and the human check
-const SC_WINDOW = new Set(['signin', 'verify', 'logout', 'show', 'hide', 'stop', 'warm']);
-const scRoute = (fn, args) => (fn in SC_LOCAL ? Promise.resolve().then(() => SC_LOCAL[fn](...args))
-  : SC_WINDOW.has(fn) ? window.desktop.sc(fn, args) : window.desktop.scapi(fn, args));
+const scRoute = (fn, args) => (fn in SC_LOCAL ? Promise.resolve().then(() => SC_LOCAL[fn](...args)) : window.desktop.scapi(fn, args));
 const webCall = (svc, fn, ...args) => (svc === 'sc' ? scRoute(fn, args) : svc === 'nd' ? ndRoute(fn, args) : svc === 'px' ? pxRoute(fn, args) : svc === 'jf' ? jfRoute(fn, args) : svc === 'ym' ? ymRoute(fn, args) : svc === 'rb' ? rbRoute(fn, args) : svc === 'pd' ? pdRoute(fn, args) : svc === 'ti' ? tiRoute(fn, args) : window.desktop.ytm(fn, args))
   .catch(e => {
+    // switching service: the old one's window closes with a question still open, and this page restarts. Nobody's waiting
+    if (YT.leaving) return new Promise(() => {});
     const msg = String(e?.message || e).replace(/^Error invoking remote method '\w+': (Error: )?/, '');
-    // SoundCloud wants its human check (or is blocking): Verify SoundCloud shows up in the library
-    if (svc === 'sc' && YT.on && YT.svc === 'sc' && /Verify SoundCloud|blocking this connection/.test(msg) && !YT.blocked) { YT.blocked = true; ytRenderTree(); }
     throw new Error(msg);
   });
 const ytCall = (fn, ...args) => webCall(YT.svc, fn, ...args);
@@ -239,6 +248,10 @@ async function chooseService() {
   }
   if (!window.desktop?.ytm) return 'spotify';       // browser copy: Spotify only
   // just switched with the logo or Settings: no need to ask again
+  // started with music files: they play, in the Local player
+  // (local.js comes later in the page than this: at the very first start it may still be loading)
+  if (document.readyState === 'loading') await new Promise(r => addEventListener('DOMContentLoaded', r, { once: true }));
+  if (await filesAtStart()) { LS.del('serviceNow'); return 'lf'; }
   const now = LS.get('serviceNow', '');
   if (now) { LS.del('serviceNow'); return now; }
   if (LS.get('svcPicked', '') !== svcAllKeys()) await pickServices();
@@ -270,6 +283,7 @@ function askService(saved, shown) {
   });
 }
 async function switchService(s) {
+  YT.leaving = true;
   LS.set('service', s); LS.set('serviceNow', s); LS.set('switchAt', Date.now());
   // Shut down every active player & background service cleanly before switching
   try { S.player?.pause?.(); } catch {}
@@ -305,7 +319,7 @@ function serviceMenu() {
   return [
     { label: 'Spotify', check: cur === 'spotify', fn: () => cur !== 'spotify' && switchService('spotify') },
     { label: 'YouTube Music (test)', check: cur === 'ytm', disabled: !window.desktop?.ytm, fn: () => cur !== 'ytm' && switchService('ytm') },
-    { label: 'SoundCloud (test)', check: cur === 'sc', disabled: !window.desktop?.sc, fn: () => cur !== 'sc' && switchService('sc') },
+    { label: 'SoundCloud (test)', check: cur === 'sc', disabled: !window.desktop?.scapi, fn: () => cur !== 'sc' && switchService('sc') },
     { label: 'Local player (your PC)', check: cur === 'lf', disabled: !window.desktop?.lf, fn: () => cur !== 'lf' && switchService('lf') },
     { label: 'Navidrome (your server)', check: cur === 'nd', disabled: !window.desktop?.ndapi, fn: () => cur !== 'nd' && switchService('nd') },
     { label: 'Yandex Music', check: cur === 'ym', disabled: !window.desktop?.ymapi, fn: () => cur !== 'ym' && switchService('ym') },
@@ -335,8 +349,8 @@ const SVC_SWITCH = [
   ['ti', 'TUNEIN', 'TuneIn', 'Play TuneIn radio stations and podcasts'],
   ['lf', 'LOCAL', 'Local player', 'Play local music files from your PC'],
 ];
-// (the Android app has no Jellyfin or Yandex Music yet: they aren't offered there)
-for (const [k, api] of [['jf', 'jfapi'], ['ym', 'ymapi']]) if (window.desktop && !window.desktop[api]) { SVC_SWITCH.splice(SVC_SWITCH.findIndex(x => x[0] === k), 1); delete SVC_CLS[k]; }
+// (the Android app has no Jellyfin or Yandex Music yet, and not SoundCloud's official API: they aren't offered there)
+for (const [k, api] of [['jf', 'jfapi'], ['ym', 'ymapi'], ['sc', 'scOfficial']]) if (window.desktop && !window.desktop[api]) { SVC_SWITCH.splice(SVC_SWITCH.findIndex(x => x[0] === k), 1); delete SVC_CLS[k]; }
 // (a service added after you chose shows too: only the ones you unticked stay hidden)
 const svcShown = () => {
   const v = LS.get('svcShow', null), all = SVC_SWITCH.map(x => x[0]);
@@ -438,6 +452,9 @@ function redTheme() {
       if (r.cssRules && !r.selectorText) { scan(r.cssRules); continue; }   // @media and the like
       // the logo is tinted as a whole below (recolouring its rules too would hide the picture)
       if (!r.selectorText || !r.style || /\.badge|#acct|svc-sp|svc-yt|svc-sc|svc-nd|svc-px|svc-jf|svc-rb|svc-pd|svc-ti/.test(r.selectorText)) continue;   // (mixed playlists keep each service's colour)
+      // a lyrics theme has colours of its own (Default and Player follow the service)
+      if (/\.lyrth-(?!green\b|player\b)/.test(r.selectorText)) continue;
+      const lyr = /^\.lyr-(?:line|msg|plain|text)\b/.test(r.selectorText);   // (the Default theme's: not over another theme's)
       const decl = [];
       // a rule with green in it is copied whole (its other parts too), so the red copies
       // override each other in the same order as the originals do
@@ -449,12 +466,12 @@ function redTheme() {
         if (red || /color|background|shadow|fill|stroke|filter|clip/.test(p)) decl.push(`${p}:${red || v}${r.style.getPropertyPriority(p) ? ' !important' : ''}`);
       }
       if (!green) continue;
-      if (decl.length) css.push(`${prefix(r.selectorText)}{${decl.join(';')}}`);
+      if (decl.length) css.push(`${prefix(lyr ? r.selectorText.split(',').map(x => '.lyrth-green ' + x.trim()).join(',') : r.selectorText)}{${decl.join(';')}}`);
     }
   };
   for (const sh of document.styleSheets) { try { scan(sh.cssRules); } catch {} }
   // drawn or coloured by code (time digits, mini visualizer, the volume slider's colour, the logo)
-  css.push(`body.${CLS} #timecv,body.${CLS} #viscv{filter:hue-rotate(${HUE - 120}deg) saturate(1.1)${LF < 1 ? ` brightness(${LF.toFixed(2)})` : ''}}`);
+  css.push(`body.${CLS}:not(.skinned) :is(#timecv,#viscv){filter:hue-rotate(${HUE - 120}deg) saturate(1.1)${LF < 1 ? ` brightness(${LF.toFixed(2)})` : ''}}`);
   // balance: a plain line in the service's colour; volume: its colour follows the level (ytVolHue)
   css.push(`body.${CLS} .hslider.bal::before{background:linear-gradient(hsl(${HUE},100%,68%),hsl(${HUE},78%,42%))!important}`);
   css.push(`body.${CLS} .hslider.vol::before{background:linear-gradient(hsl(var(--sh,${Math.round(HUE)}),100%,68%),hsl(var(--sh,${Math.round(HUE)}),78%,42%))!important}`);
@@ -521,6 +538,7 @@ function redLogoUrl(use, svc = YT.svc) {
 const YT_KEEP = { list: 30 * 60000, search: 864e5, lookup: 30 * 864e5 };   // 30 minutes, a day, 30 days
 async function ytCached(key, keepFor, load, fresh = false) {
   if (YT.svc === 'pd' && /^(liked|pl:)/.test(key)) return load();   // (Pandora: a station's songs are new each time)
+  if (YT.svc === 'sc') return load();   // (SoundCloud's rules: nothing on disk. soundcloud-main.js remembers it while Soranix is open)
   if (!fresh) {
     const c = await DB.get(YT.svc + ':' + key);
     // (an empty answer, "nothing found", is asked again after a day: the service may have it by then)
@@ -531,6 +549,8 @@ async function ytCached(key, keepFor, load, fresh = false) {
   return v;
 }
 async function ytForgetLists() {
+  if (YT.svc === 'sc') return ytCall('forget');
+  if (YT.svc === 'ytm') THUMBS.clear();
   for (const k of await DB.keys()) if (k.startsWith(YT.svc + ':') && /^\w+:(liked|playlists|pl:)/.test(k)) await DB.del(k);
 }
 
@@ -549,9 +569,9 @@ const ytPlayer = {
     // after a queued song: the playlist goes on after the song that played before it
     if (S.now[S.plCur + 1]) return playIndex(S.plCur + 1);
     if (S.repeat === 1 && S.now.length) return playIndex(0);
-    return ytCall('next');
+    return YT.svc === 'ytm' ? ytAutoNext() : ytCall('next');
   },
-  previousTrack: () => ytCall('prev'),
+  previousTrack: () => (YT.svc === 'ytm' ? ytAutoPrev() : ytCall('prev')),
   async getCurrentState() {
     const st = await ytCall('state').catch(() => null);
     if (!st || !st.id) return null;
@@ -599,12 +619,13 @@ const ytRow = s => s && ({
    once), or with Now Playing > Video on, the music video. Either way it counts as the row. */
 const isVideoRow = t => (t.mvt || (YT.st?.id === t.id ? YT.st.mvType : '')).replace('MUSIC_VIDEO_TYPE_', '') in { OMV: 1, UGC: 1 };
 const ytAudioId = async t => (t.id in YT.audioOf ? YT.audioOf[t.id]
-  : (YT.audioOf[t.id] = await ytCached('audio:' + t.id, YT_KEEP.lookup, () => ytCall('songFor', t.name, t.artist)).catch(() => null)));
+  : (YT.audioOf[t.id] = await ytCached('audio2:' + t.id, YT_KEEP.lookup, () => ytCall('songFor', t.name, t.artist)).catch(() => null)));
 async function ytVersion(t) {
   const self = { videoId: t.id, dur: t.dur };
   if (YT.svc !== 'ytm') return self;   // (SoundCloud: songs only, played as they are)
   if (YT.video && isShown('lyr')) return isVideoRow(t) ? self : (await ytVideoId(t)) || self;
-  return isVideoRow(t) ? (await ytAudioId(t)) || self : self;
+  // (asIs: a link you pasted plays exactly what it leads to: #106)
+  return isVideoRow(t) && !t.asIs ? (await ytAudioId(t)) || self : self;
 }
 // SoundCloud Go+ songs (marked in the list) don't play here: the next song that does, from i on
 const playableFrom = i => { while (S.now[i] && svcOfRow(S.now[i]) === 'sc' && S.now[i].mvt === 'SNIP') i++; return i; };
@@ -751,10 +772,45 @@ function ytStoppedByItself(st, cur, sid) {
   showMsg('YOUTUBE MUSIC PAUSED BY ITSELF - PLAYING ON', 2500);
   ytCall('play').catch(() => {});
 }
+/* ---------- YouTube Music's autoplay in Up Next (#102) ----------
+   When your own songs are done, YouTube Music goes on with songs it picks. Up Next then shows the ones
+   coming up, read from its page (no request), and the ones it played since Soranix started. */
+const AUTO = { played: [] };
+const ytAutoOn = () => YT.on && YT.svc === 'ytm' && !S.repeat && !S.shuffle;
+async function ytAutoComing() {
+  if (!ytAutoOn()) return [];
+  const l = await ytCall('coming').catch(() => null);
+  return (l || []).map(ytRow).map(t => ({ ...t, auto: true }));
+}
+function ytAutoPlayed(id) {
+  const t = S.track; if (t?.id !== id || AUTO.played.some(x => x.id === id)) return;   // (played again: it keeps its place, so Previous goes on back)
+  const art = (t.album?.images || [])[0]?.url || '', artists = (t.artists || []).map(a => ({ id: '', name: a.name }));
+  AUTO.played = [...AUTO.played, { type: 'track', uri: t.uri, id, name: t.name, artist: artists.map(a => a.name).join(', '), artists,
+    album: t.album?.name || '', albumId: '', dur: t.duration_ms || 0, img: art, imgLarge: art, ctx: null, auto: true }].slice(-50);
+}
+// the ones played before the song that plays now
+const ytAutoOld = () => (ytAutoOn() ? AUTO.played.filter(t => t.id !== S.track?.id) : []);
+async function ytAutoPlay(t) {
+  if (!t) return;
+  YT.queuedId = null; YT.endOfOurs = 0; YT.advancing = Date.now();
+  showMsg('SKIPPING TO ' + t.name.toUpperCase(), 2000);
+  await ytCall('jump', t.id);
+}
+async function ytAutoNext() {
+  const t = (await ytAutoComing())[0];
+  return t ? ytAutoPlay(t) : ytCall('next');
+}
+// back: the autoplay song before this one, else the last song of your own list
+function ytAutoPrev() {
+  const i = AUTO.played.findIndex(t => t.id === S.track?.id), cur = S.now[S.plCur];
+  if (i > 0) return ytAutoPlay(AUTO.played[i - 1]);
+  return cur && cur.id !== S.track?.id && svcOfRow(cur) === 'yt' ? playIndex(S.plCur) : ytCall('prev');
+}
 function ytWatch() {
   const st = YT.st;
   if (!st) return;
   const cur = S.now[S.plCur], sid = YT.altOf[st.id] || st.id;
+  if (YT.svc === 'ytm') ytThumbs();
   ytStoppedByItself(st, cur, sid);
   if (st.ad || Date.now() - YT.advancing < 3000) return;
   // mixed playlist, next song on another service: start switching just before the end (the other
@@ -780,6 +836,12 @@ function ytWatch() {
   // (at its end by the list's length: the page's length can be the joined stream's)
   const len = (cur && cur.id === sid ? cur.dur : YT.queuedItem?.id === sid ? YT.queuedItem.dur : 0) || 0;
   const atEnd = (st.dur && st.dur - st.pos < 3000) || (len && len - st.pos < 3000);
+  // YouTube Music's own next song isn't heard before ours starts (#113)
+  const more = QU.items.length || S.plCur + 1 < S.now.length || S.repeat || S.shuffle;
+  if (YT.svc === 'ytm' && ours && atEnd && more && st.ps === 1 && !S.sleepEnd && (YT.held !== st.id || Date.now() - YT.heldAt > 8000)) {
+    YT.held = st.id; YT.heldAt = Date.now(); ytCall('hold', st.id).catch(() => {});
+  }
+  if (YT.svc === 'ytm' && !ours && !tookOver && sid && st.ps === 1 && st.pos > 2500) ytAutoPlayed(sid);
   if (ours && atEnd) { YT.endOfOurs = Date.now(); YT.endedId = sid; } else if (tookOver) YT.endOfOurs = 0;
   // a song of ours ended (from the playlist, or one you queued): next one
   if ((st.ps === 0 && ours) || tookOver) {
@@ -825,7 +887,6 @@ function ytRenderTree() {
   const nodes = [
     ...sxTreeNodes(),
     ['grp', 'Find music'],
-    ...(YT.svc === 'sc' && YT.blocked ? [['scverify', 'Verify SoundCloud (bot check)']] : []),
     ['ytsearch', 'Search ' + W().name], ['ythome', 'Discover new music'],
     ['grp', 'Your library'],
     // (TuneIn: no playlists or account, its directory to browse instead)
@@ -835,8 +896,7 @@ function ytRenderTree() {
         // (Pandora: your stations, Shuffle above them; sorted as you chose, recently played first at first)
         ...(YT.svc === 'pd' ? (st => [['grp', 'Stations' + (st.length ? ` (${st.length})` : '')], ...pdSorted(st, pdSortNow(), LS.get('pdPlayedAt', {})).map(p => ['ytpl:' + p.id, p.name, 1])])(YT.playlists.filter(p => !p.quickMix))
           : [['grp', 'Playlists' + (YT.playlists.length ? ` (${YT.playlists.length})` : '')], ...YT.playlists.map(p => ['ytpl:' + p.id, p.name, 1])])]
-      // (SoundCloud: its own sign-in refuses Soranix's built-in browser, so a token from your browser)
-      : YT.svc === 'sc' ? [['scsignin', 'Sign in to SoundCloud'], ['scpaste', 'Sign in with authorized token']]
+      : YT.svc === 'sc' ? [['scsignin', 'Sign in to SoundCloud']]
         : YT.svc === 'nd' ? [['ndlogin', 'Connect to your server']]
         : YT.svc === 'jf' ? [['jflogin', 'Connect to your server']]
         : YT.svc === 'ym' ? [['ymlogin', 'Sign in to Yandex Music']]
@@ -872,8 +932,7 @@ async function ytList(base, load, { localTabs = false, push = true } = {}) {
   if (L.view === view) renderView();
 }
 async function scLoggedIn(a) {
-  YT.signedIn = true; YT.blocked = false;
-  await DB.del('sc:account');
+  YT.signedIn = true;
   if (a?.handle || a?.name) YT.account = a.handle || a.name;
   libStatus('Connected to SoundCloud' + (YT.account ? ' as ' + YT.account : '') + '.');
   showMsg('SOUNDCLOUD CONNECTED' + (YT.account ? ' AS ' + YT.account.toUpperCase() : ''), 3000);
@@ -903,33 +962,8 @@ async function ytOpenNode(id) {
   if (id.startsWith('pxsec:')) return pxPickSection(id.slice(6));
   if (id.startsWith('tib:')) return tiBrowse(id.slice(4), TI_BROWSE.find(([k]) => k === id)?.[1] || 'TuneIn');
   if (id === 'scsignin') {
-    libStatus('Sign in on SoundCloud\'s page in the window that opened. It closes by itself once you\'re in.');
-    ytCall('signin').catch(e => libStatus(e.message));
-    return;
-  }
-  if (id === 'scpaste') {
-    const r = await winDialog({ title: 'SOUNDCLOUD LOGIN', wide: true, ok: 'Connect',
-      message: 'SoundCloud refuses to sign in inside Soranix, but you can bring your login over from your own browser:\n\n' +
-        'Firefox: open soundcloud.com (signed in) > press F12 > Storage tab > Cookies > https://soundcloud.com > click oauth_token > double-click its Value, Ctrl+C.\n\n' +
-        'Chrome: open soundcloud.com (signed in) > press F12 > Application tab > Cookies > https://soundcloud.com > click oauth_token > copy its Cookie Value.\n\n' +
-        'Paste it below. It is your SoundCloud login: keep it to yourself. It stays on this PC and is only sent to SoundCloud. It lasts about a day; paste it again when Soranix says it ran out.',
-      fields: [{ label: 'oauth_token value', type: 'password', placeholder: 'paste here', required: true }] });
-    if (!r?.[0]) return;
-    libStatus('Checking the login with SoundCloud...');
-    try { await scLoggedIn(await scApi('setLogin', r[0])); }
-    catch (e) { scLoginFailed(e.message); }
-    return;
-  }
-  if (id === 'scverify') {
-    libStatus('SoundCloud\'s check opened in a window: pass it there. Soranix carries on by itself once SoundCloud lets you in. (A plain "You have been blocked" page has nothing to pass: that one only lifts with time.)');
-    ytCall('verify').catch(() => {});
-    for (let i = 0; i < 100; i++) {   // up to 10 minutes, one small question every 6 s
-      await sleep(6000);
-      if (!(await scApi('ping').then(() => true, () => false))) continue;
-      await ytCall('hide').catch(() => {});
-      showMsg('SOUNDCLOUD LET YOU IN - STARTING AGAIN...', 3000);
-      return setTimeout(() => switchService('sc'), 800);
-    }
+    libStatus('SoundCloud\'s sign-in page opens in your browser. Sign in there and let it open Soranix again.');
+    ytCall('signin').catch(e => scLoginFailed(e.message));
     return;
   }
   if (id === 'ytlogin') {
@@ -938,10 +972,12 @@ async function ytOpenNode(id) {
   if (id === 'ytshow') return ytCall('show');
   if (id === 'ytlogout') {
     if (!(await winConfirm(`Log out of ${W().name}${YT.account ? ' (' + YT.account + ')' : ''}?\n\nYour ${{ sc: 'SoundCloud sign-in', nd: 'Navidrome login', px: 'Plex login', jf: 'Jellyfin login', ym: 'Yandex Music sign-in', pd: 'Pandora login' }[YT.svc] || 'Google sign-in'} in Soranix is removed; you can sign in again from the library.`, { title: 'LOG OUT', ok: 'Log out' }))) return;
-    await ytCall('logout').catch(() => {});
+    // (SoundCloud is told to take Soranix's access away as well)
+    const told = await ytCall('logout').catch(() => false), scLeft = YT.svc === 'sc' && !told;
     for (const k of await DB.keys()) if (k.startsWith(YT.svc + ':') && /^\w+:(liked|playlists|pl:|account)/.test(k)) await DB.del(k);   // your lists go with the account
     Object.assign(YT, { signedIn: false, account: '', playlists: [] });
     ytAccount(); ytRenderTree(); ytOpenNode('ytsearch');
+    if (scLeft) winAlert('You are logged out here, but SoundCloud could not be told. To take Soranix\'s access away there too, open soundcloud.com > Settings > Connections.', { title: 'SOUNDCLOUD' });
     return showMsg('LOGGED OUT OF ' + W().up, 2500);
   }
   if (id === 'ytspotify') { if (await winConfirm('Switch to Spotify? Soranix restarts its player.', { title: 'SWITCH TO SPOTIFY', ok: 'Switch' })) switchService('spotify'); }
@@ -949,7 +985,7 @@ async function ytOpenNode(id) {
 /* Search, with YouTube Music's filter buttons: All, Songs, Videos, Albums, Artists, Playlists.
    Each kind of answer is kept for a day, like any search. */
 const YT_TABS = [['all', 'All'], ['songs', 'Songs'], ['videos', 'Videos'], ['albums', 'Albums'], ['artists', 'Artists'], ['playlists', 'Playlists']];
-const SC_TABS = [['all', 'Everything'], ['songs', 'Tracks'], ['artists', 'People'], ['albums', 'Albums'], ['playlists', 'Playlists']];
+const SC_TABS = [['all', 'Tracks'], ['artists', 'People'], ['playlists', 'Playlists']];
 const subParts = sub => String(sub || '').split(' \u2022 ').map(s => s.trim()).filter(s => s && !/^(album|single|ep|artist|playlist|song|video)$/i.test(s));
 function ytItem(it) {
   if (it.kind === 'track') return ytRow(it);
@@ -1027,9 +1063,20 @@ async function ytHome() {
     // each section keeps what it has loaded; More adds the next part of the selected one
     // (Pandora: your stations as the sidebar has them: Shuffle, then in the order you chose)
     if (YT.svc === 'pd' && list[0]?.title === 'Your stations') list = [{ ...list[0], items: pdStationOrder(list[0].items) }, ...list.slice(1)];
-    const st = list.map(s => ({ title: s.title, rows: s.items.map(ytItem).filter(Boolean), more: s.more, next: null, opened: false, busy: false, done: false }));
+    const st = list.map(s => ({ title: s.title, rows: s.items.map(ytItem).filter(Boolean), more: s.more, lazy: !!s.lazy, key: s.key, next: null, opened: false, busy: false, done: false }));
     const show = k => { view.tabKey = String(k); view.rows = st[k]?.rows || []; view.empty = 'Nothing here right now.'; };
     const cur = () => st[+view.tabKey];
+    // (SoundCloud: a section is asked for when you open it, not all of them at the start)
+    const fill = async c => {
+      if (!c?.lazy || c.busy) return;
+      let bad = '';
+      c.busy = true; view.empty = 'Loading...'; renderView();
+      try { c.rows = (await ytCall('section', c.key)).map(ytItem).filter(Boolean); c.lazy = false; } catch (e) { bad = 'Could not load: ' + e.message; }
+      c.busy = false;
+      if (cur() !== c || L.view !== view) return;
+      show(+view.tabKey); if (bad) view.empty = bad;
+      renderView();
+    };
     // sections with a "More" page use it; the others (Listen again: your history; the rest: fresh
     // picks from YouTube Music) add what's new, until there's nothing new
     view.canMore = () => { const c = cur(); return (YT.svc === 'ytm' || YT.svc === 'nd' || YT.svc === 'px' || YT.svc === 'jf' || YT.svc === 'rb') && !!c && !c.busy && !c.done && (c.more ? (c.opened ? !!c.next : true) : true); };
@@ -1049,7 +1096,7 @@ async function ytHome() {
       if (cur() === c) view.rows = c.rows;
       if (L.view === view) renderView();
     };
-    Object.assign(view, { tabs: list.map((s, i) => [String(i), s.title]), onTab: k => { show(+k); renderView(); } });
+    Object.assign(view, { tabs: list.map((s, i) => [String(i), s.title]), onTab: k => { show(+k); renderView(); fill(cur()); } });
     show(0);
     if (!list.length) view.empty = 'Nothing to discover right now. Try again later.';
   } catch (e) { view.empty = 'Could not load: ' + e.message; }
@@ -1061,7 +1108,7 @@ async function ytHome() {
 function ytCardClick(i) {
   const v = L.view, r = v.rows[i]; if (!r) return;
   if (r.type !== 'track') return ytOpenItem(r);
-  const tracks = v.rows.filter(x => x.type === 'track');
+  const tracks = viewRows(v).filter(x => x.type === 'track');
   playList(tracks, tracks.indexOf(r));
 }
 
@@ -1083,8 +1130,6 @@ async function ytLoadPlaylists(fresh) {
   try {
     // the refresh button: your lists are asked for again (playlist list now, the others when opened)
     if (fresh) await ytForgetLists();
-    // (SoundCloud: kept 2 minutes, so playlists you make or like on SoundCloud's site or app show
-    // up soon; one small request)
     YT.playlists = await ytCached('playlists', W().edit ? 120000 : YT_KEEP.list, () => ytCall('playlists'), fresh);
     YT.plAt = Date.now();
     if (fresh) showMsg('PLAYLISTS LOADED', 1500);
@@ -1112,6 +1157,8 @@ async function ytStart(svc = 'ytm') {
   YT.on = true; YT.svc = svc;
   if (svc === 'ym') ymStart();   // (its own buttons, colours and timers: only in Yandex Music)
   QU.items = LS.get(W().queue, []);   // the service's own queue
+  // (copies of SoundCloud's answers that older versions kept on this PC go)
+  if (svc === 'sc') DB.keys().then(ks => ks.filter(k => /^(sc:|cmt-mine:sc:)/.test(k)).forEach(k => DB.del(k))).catch(() => {});
   redTheme();
   renderStatus();   // the display's idle text was written for Spotify before the choice
   $('.lyr-src').textContent = 'lyrics';
@@ -1119,19 +1166,10 @@ async function ytStart(svc = 'ytm') {
   S.player = ytPlayer; S.deviceId = 'ytm'; S.activated = true;
   showMsg(W().up + ' - STARTING...', 4000);
   ytTreeHead(); ytRenderTree(); ytOpenNode('ythome');   // opens with Discover new music
-  for (let i = 0; i < 80 && !YT.ready && !YT.blocked; i++) {
-    try { const h = await ytCall('hello'); if (h?.blocked) YT.blocked = true; else if (h?.hasPlayer) { YT.ready = true; YT.signedIn = h.signedIn; switchDone(W().name); } }
+  for (let i = 0; i < 80 && !YT.ready; i++) {
+    try { const h = await ytCall('hello'); if (h?.hasPlayer) { YT.ready = true; YT.signedIn = h.signedIn; switchDone(W().name); } }
     catch {}
-    if (!YT.ready && !YT.blocked) await sleep(250);
-  }
-  // SoundCloud's bot protection is blocking this connection: said plainly, on the display and in the library
-  if (YT.blocked) {
-    showMsg('SOUNDCLOUD IS BLOCKING THIS CONNECTION FOR NOW - TRY AGAIN LATER', 15000);
-    libStatus('SoundCloud is blocking this connection for now (its bot protection). If it shows a check you can pass, open Verify SoundCloud above; otherwise it usually lifts by itself after a while.');
-    ytRenderTree();
-    if (L.view) { L.view.loading = false; L.view.rows = []; L.view.empty = 'SoundCloud is blocking this connection for now (its bot protection). It usually lifts by itself after a while: try again later. Switch to another service with the logo meanwhile.'; renderView(); }
-    $('#acct').title = 'SoundCloud is blocking this connection for now';
-    return;
+    if (!YT.ready) await sleep(250);
   }
   if (!YT.ready) { showMsg(W().up + ' DID NOT START - CHECK YOUR INTERNET', 6000); return; }
   ytCall('vol', S.vol);
@@ -1142,7 +1180,8 @@ async function ytStart(svc = 'ytm') {
   ytLoadPlaylists();
   setInterval(ytWatch, 500);
   window.desktop.onYtm?.(async m => {
-    // the SoundCloud sign-in window brought a login (checked with SoundCloud in main.js)
+    // SoundCloud: signed in (in your browser), or the sign-in ran out
+    if (m?.type === 'sc-out') { if (YT.svc === 'sc') { Object.assign(YT, { signedIn: false, account: '', playlists: [] }); ytAccount(); ytRenderTree(); } return; }
     if (m?.type === 'sc-login') {
       if (YT.svc !== 'sc') return;
       return m.error ? scLoginFailed(m.error) : scLoggedIn(m.account);
@@ -1222,15 +1261,89 @@ function webSongMenuItems(tracks, src) {
         { label: 'Up', fn: () => scMoveSongs(own, mine, 'up') }, { label: 'Down', fn: () => scMoveSongs(own, mine, 'down') },
         { label: 'To the top', fn: () => scMoveSongs(own, mine, 'top') }, { label: 'To the bottom', fn: () => scMoveSongs(own, mine, 'bottom') }] },
       '-'] : []),
-    inLiked
+    ...(YT.svc === 'ytm' ? ytThumbItems(mine, inLiked) : [inLiked
       ? { label: W().likeOff || 'Remove from Liked music', key: 'L', disabled: !YT.signedIn, fn: () => webLike(mine, false) }
-      : { label: W().likeOn || 'Save to Liked music', key: 'L', disabled: !YT.signedIn, fn: () => webLike(mine, true) },
+      : { label: W().likeOn || 'Save to Liked music', key: 'L', disabled: !YT.signedIn, fn: () => webLike(mine, true), likes: YT.svc === 'sc' && YT.signedIn ? mine : null }]),
     YT.svc !== 'ti' && { label: `Add to ${W().name} playlist`, key: 'P', disabled: !YT.signedIn || (!YT.playlists.length && !sc),
       sub: () => [
         ...(sc ? [{ label: 'New playlist...', fn: () => scNewPlaylist(mine) }, ...(YT.playlists.some(p => p.own) ? ['-'] : [])] : []),
         ...YT.playlists.filter(p => !sc || p.own).map(p => ({ label: p.name, fn: () => webAddToPlaylist(mine, p) })),
       ] },
   ].filter(Boolean);
+}
+/* ---------- YouTube Music: thumbs up and thumbs down (#102) ----------
+   Thumbs up saves a song to Liked music; thumbs down tells YouTube Music to play less like it.
+   They're in a song's menu and in Now Playing. Your thumb on a song is asked once and remembered for
+   10 minutes (you may change it on the website too); what you press here is known right away. */
+const THUMBS = new Map();   // song id -> { v: 'LIKE' | 'DISLIKE' | '', at }
+const thumbKnown = id => { const k = THUMBS.get(id); return k && Date.now() - k.at < 600000 ? k.v : null; };
+async function ytThumb(id) {
+  if (thumbKnown(id) == null) {
+    const asked = Date.now(), v = await webCall('ytm', 'thumb', id);
+    if (!(THUMBS.get(id)?.at > asked)) THUMBS.set(id, { v: v || '', at: Date.now() });   // (pressed meanwhile: that counts)
+  }
+  return thumbKnown(id);
+}
+const THUMB_TEXT = { LIKE: ['Thumbs up (save to Liked music)', 'Remove thumbs up'], DISLIKE: ['Thumbs down', 'Remove thumbs down'] };
+function ytThumbItems(tracks, inLiked) {
+  return ['LIKE', 'DISLIKE'].map(v => {
+    const on = tracks.every(t => (thumbKnown(t.id) ?? (inLiked ? 'LIKE' : '')) === v);
+    return { label: THUMB_TEXT[v][+on], key: v === 'LIKE' ? 'L' : '', disabled: !YT.signedIn, thumb: v, tracks, fn: () => ytRate(tracks, on ? '' : v) };
+  });
+}
+// the menu opens at once; for one song YouTube Music is asked, and its thumb shows when it's known
+async function ytThumbFlip(menu) {
+  const m = menu?.stack[0], first = m?.items.find(x => x?.thumb); if (!first || !YT.signedIn || first.tracks.length !== 1) return;
+  const id = first.tracks[0].id, v = await ytThumb(id).catch(() => null);
+  if (v == null || MENU !== menu) return;
+  m.items.forEach((it, i) => {
+    if (!it?.thumb) return;
+    const on = it.thumb === v;
+    it.label = THUMB_TEXT[it.thumb][+on]; it.fn = () => ytRate(it.tracks, on ? '' : it.thumb);
+    const lb = $(`.mi[data-i="${i}"] .lb`, m.el); if (lb) lb.textContent = window.I18n?.t(it.label) || it.label;
+  });
+}
+async function ytRate(tracks, v) {
+  if (!YT.signedIn) return showMsg(`SIGN IN TO ${W().up} FIRST (LIBRARY)`, 3000);
+  const ids = tracks.map(t => t.id), what = tracks.length === 1 ? tracks[0].name.toUpperCase() : songs(tracks.length).toUpperCase();
+  try {
+    await webCall('ytm', v === 'LIKE' ? 'like' : v === 'DISLIKE' ? 'dislike' : 'unlike', ids);
+    for (const id of ids) THUMBS.set(id, { v, at: Date.now() });
+    await DB.del('ytm:liked');
+    showMsg(`${v === 'LIKE' ? 'THUMBS UP' : v === 'DISLIKE' ? 'THUMBS DOWN' : 'THUMB REMOVED'}: ${what}`, 2000);
+    if (v !== 'LIKE' && YT.svc === 'ytm' && L.view?.node === 'ytliked') { const gone = new Set(ids); L.view.rows = L.view.rows.filter(r => !gone.has(r.id)); L.sel.clear(); renderView(); }
+  } catch (e) { showMsg(W().up + ': ' + e.message.toUpperCase(), 4500); }
+  ytThumbs();
+}
+// Now Playing's two thumbs, for the song that plays (asked only while the window is open)
+const ytThumbSong = () => (YT.on && YT.svc === 'ytm' && YT.signedIn && /^ytm:/.test(S.track?.uri || '') ? S.track : null);
+let thumbTimer = 0, thumbFor = '';
+function ytThumbs() {
+  const t = ytThumbSong(), v = t && thumbKnown(t.id);
+  document.body.classList.toggle('yt-in', !!t);
+  $('#np-up').classList.toggle('on', v === 'LIKE'); $('#np-down').classList.toggle('on', v === 'DISLIKE');
+  if (!t || v != null || !isShown('lyr') || thumbFor === t.id) return;
+  clearTimeout(thumbTimer); thumbFor = t.id;
+  // (a moment later: songs you skip past aren't asked about; after a failed answer, a minute's rest)
+  thumbTimer = setTimeout(async () => {
+    const ok = ytThumbSong()?.id === t.id ? await ytThumb(t.id).then(() => true, () => false) : true;
+    if (!ok) await sleep(60000);
+    if (thumbFor === t.id) thumbFor = '';
+    if (ok) ytThumbs();
+  }, 1500);
+}
+function ytThumbClick(v) {
+  const t = ytThumbSong(); if (!t) return;
+  return ytRate([{ id: t.id, name: t.name }], thumbKnown(t.id) === v ? '' : v);
+}
+// SoundCloud: the menu opens at once, and Like becomes Unlike when the song (all of them) is liked already
+async function webLikeFlip(menu) {
+  if (YT.svc === 'ytm') return ytThumbFlip(menu);
+  const m = menu?.stack[0], i = m ? m.items.findIndex(x => x?.likes) : -1; if (i < 0) return;
+  const it = m.items[i];
+  if ((await ytCall('isLiked', it.likes.map(t => t.id)).catch(() => false)) !== true || MENU !== menu) return;
+  it.label = W().likeOff; it.fn = () => webLike(it.likes, false);
+  const lb = $(`.mi[data-i="${i}"] .lb`, m.el); if (lb) lb.textContent = window.I18n?.t(it.label) || it.label;
 }
 async function webLike(tracks, on) {
   if (!YT.signedIn) return showMsg(`SIGN IN TO ${W().up} FIRST (LIBRARY)`, 3000);
@@ -1381,13 +1494,12 @@ async function scNewPlaylist(tracks) {
 async function scLikePlaylist(r, on) {
   // shown in your library at once; SoundCloud is told in the background (undone if it refuses)
   const before = YT.playlists.slice();
-  const keep = () => DB.set('sc:playlists', { at: Date.now(), v: YT.playlists });
   YT.playlists = on ? [{ id: r.id, name: r.name, sub: [r.type === 'album' ? 'Album' : 'Playlist', r.owner || ''].filter(Boolean).join(' \u2022 '), img: r.img, own: false }, ...YT.playlists.filter(p => p.id !== r.id)]
     : YT.playlists.filter(p => p.id !== r.id);
-  ytRenderTree(); keep();
+  ytRenderTree();
   showMsg(on ? `LIKED ${r.name.toUpperCase()}` : `REMOVED ${r.name.toUpperCase()} FROM YOUR LIBRARY`, 2500);
   try { await ytCall('likePlaylist', r.id, on, r.num, r.ownerId); }
-  catch (e) { YT.playlists = before; ytRenderTree(); keep(); showMsg(W().up + ': ' + e.message.toUpperCase(), 4500); }
+  catch (e) { YT.playlists = before; ytRenderTree(); showMsg(W().up + ': ' + e.message.toUpperCase(), 4500); }
 }
 function scLikeItems(r) {
   if (!W()?.edit || !YT.signedIn || !['playlist', 'album'].includes(r.type) || String(r.id).startsWith('urn:')) return [];
@@ -1398,9 +1510,7 @@ function scLikeItems(r) {
     : { label: 'Like on SoundCloud (save to library)', key: 'L', fn: () => scLikePlaylist(r, true) }];
 }
 // right-click on a playlist in the library list (SoundCloud): open, play, unlike
-let scWarmAt = 0;
 addEventListener('contextmenu', e => {
-  if (YT.on && YT.svc === 'sc' && YT.signedIn && Date.now() - scWarmAt > 60000) { scWarmAt = Date.now(); ytCall('warm').catch(() => {}); }
   const n = e.target.closest?.('#tree .node[data-id^="ytpl:"]'); if (!n || !YT.on) return;
   const p = YT.playlists.find(x => 'ytpl:' + x.id === n.dataset.id); if (!p) return;
   e.preventDefault();
@@ -1421,11 +1531,11 @@ function webContainerMenu(r) {
     { label: 'Open', key: 'Enter', fn: () => ytOpenItem(r) },
     { label: 'Play', fn: withSongs(t => playList(t, 0)) },
     { label: 'Add to queue', key: 'Q', fn: withSongs(t => addToQueue(t)) },
-    { label: 'Add to Soranix playlist', key: 'E', fn: withSongs(t => { const n = plAdd(t, false); showMsg(`ADDED ${songs(n).toUpperCase()} TO PLAYLIST`); }) },
+    !plUp() && { label: 'Add to Soranix playlist', key: 'E', fn: withSongs(t => { const n = plAdd(t, false); showMsg(`ADDED ${songs(n).toUpperCase()} TO PLAYLIST`); }) },
     sxFavItem(sxItemOf(r)),
     r.type === 'artist' && { label: 'Artist info (Wikipedia)', fn: () => openWebArtist({ name: r.name, img: r.imgLarge || r.img, id: r.id }) },
     ...(YT.svc === 'nd' ? ndStarItems(r) : YT.svc === 'px' ? pxStarItems(r) : YT.svc === 'jf' ? jfStarItems(r) : YT.svc === 'pd' ? pdStationItems(r) : scLikeItems(r)),
-    window.desktop?.dl && r.type !== 'artist' && YT.svc !== 'pd' && YT.svc !== 'ti' && { label: 'Download...', fn: withSongs(t => downloadSongs(t, r.name)) },
+    window.desktop?.dl && r.type !== 'artist' && YT.svc !== 'sc' && YT.svc !== 'pd' && YT.svc !== 'ti' && { label: 'Download...', fn: withSongs(t => downloadSongs(t, r.name)) },
     link && '-',
     link && { label: `Copy ${W().name} link`, fn: () => copyText(link, 'LINK') },
   ].filter(Boolean);
@@ -1458,7 +1568,7 @@ function parseMusicLink(text) {
   if (h === 'youtu.be') return /^[\w-]{6,}$/.test(seg[0] || '') ? { svc: 'yt', kind: 'song', id: seg[0], raw: s } : null;
   if (/(^|\.)youtube\.com$/.test(h)) {
     const v = u.searchParams.get('v'), list = u.searchParams.get('list');
-    if (list && !/^(RD|LM$)/.test(list) && (seg[0] === 'playlist' || !v)) return { svc: 'yt', kind: 'playlist', id: list, raw: s };
+    if (list && !/^(RD(?!CLAK)|LM$)/.test(list) && (seg[0] === 'playlist' || !v)) return { svc: 'yt', kind: 'playlist', id: list, raw: s };
     if (v) return { svc: 'yt', kind: 'song', id: v, raw: s };
     if (seg[0] === 'shorts' && seg[1]) return { svc: 'yt', kind: 'song', id: seg[1], raw: s };
     const b = seg[0] === 'browse' || seg[0] === 'channel' ? seg[1] || '' : '';
@@ -1543,7 +1653,7 @@ async function playLink(lk) {
     if (lk.svc === 'yt') {
       if (lk.kind === 'song') {
         const s = await ytCached('song:' + lk.id, YT_KEEP.lookup, () => ytCall('song', lk.id)).catch(() => null);
-        return playList([ytRow(s || { videoId: lk.id, title: 'YouTube Music', artists: [], dur: 0 })], 0);
+        return playList([{ ...ytRow(s || { videoId: lk.id, title: 'YouTube Music', artists: [], dur: 0 }), asIs: true }], 0);
       }
       if (lk.kind === 'artist') return linkPlayView(async () => {
         await ytOpenItem({ type: 'artist', id: lk.id, name: 'Artist' }, true);

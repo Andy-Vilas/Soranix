@@ -30,7 +30,6 @@ const CHAT = {
   ytPosted: [],         // comments posted by the user in this session (shown at very top only when posted)
 };
 
-const CHAT_KEEP = 864e5; // 1 day
 const CHAT_DELAY_WIN = 200; // instant feel when Comments window is open (tiny skip debounce)
 const CHAT_DELAY_MD = 3000; // short wait when only MilkDrop overlay is active
 const CHAT_MAX_LEN = 260;
@@ -49,7 +48,7 @@ function chatNickColor(name) {
   let h = 2166136261;
   const s = String(name || '').toLowerCase();
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-  const light = chatActiveTheme() === 'paper';
+  const k = chatActiveTheme(), light = k === 'paper' || LYR_THEMES.find(([x]) => x === k)?.[2] === 2;
   const pal = light ? IRC_COLORS_LIGHT : IRC_COLORS_DARK;
   return pal[(h >>> 0) % pal.length];
 }
@@ -476,18 +475,6 @@ async function chatFetchNow(t) {
     if (CHAT.key === key) chatApplyData(CHAT.mem.get(key));
     return;
   }
-  const dbKey = `${svc}:cmt5:${id}`;
-  if (svc === 'sc') {
-    try {
-      const cached = await DB.get(dbKey);
-      if (cached && Date.now() - cached.at < CHAT_KEEP && cached.v) {
-        CHAT.mem.set(key, cached.v);
-        if (CHAT.key === key) chatApplyData(cached.v);
-        return;
-      }
-    } catch {}
-  }
-
   if (CHAT.key !== key) return;
   CHAT.loading = true;
   if (!CHAT.loadTimer) chatStartLoadingAnim();
@@ -505,7 +492,6 @@ async function chatFetchNow(t) {
     return;
   }
   CHAT.mem.set(key, data);
-  if (svc === 'sc') DB.set(dbKey, { at: Date.now(), v: data }).catch(() => {});
   chatApplyData(data);
 }
 
@@ -563,20 +549,9 @@ async function chatOnTrack(t) {
 
   if (!chatNeedActive()) return;
 
-  // Check memory cache (and 1-day DB cache for SoundCloud; YouTube always fetches fresh on new session)
+  // Check memory cache (only this session: nothing is kept on disk)
   const key = t.uri, id = idOf(key);
   if (CHAT.mem.has(key)) { chatApplyData(CHAT.mem.get(key)); return; }
-  if (CHAT.svc === 'sc') {
-    try {
-      const cached = await DB.get(`${CHAT.svc}:cmt5:${id}`);
-      if (CHAT.key !== key) return;
-      if (cached && Date.now() - cached.at < CHAT_KEEP && cached.v) {
-        CHAT.mem.set(key, cached.v);
-        chatApplyData(cached.v);
-        return;
-      }
-    } catch {}
-  }
 
   // Fetch almost immediately when the Comments window is open; short delay for background MilkDrop overlay
   const delay = isShown('chat') ? CHAT_DELAY_WIN : CHAT_DELAY_MD;
@@ -681,12 +656,14 @@ function chatActiveTheme() {
   return k === 'skin' && !SKIN.on ? 'green' : k;
 }
 
+const chatThemeItems = () => LYR_THEMES.filter(([k]) => k !== 'skin' || SKIN.on)
+  .map(([k, n]) => ({ label: n, check: (LS.get('chatTheme') || LS.get('lyrTheme', 'green')) === k, fn: () => setChatTheme(k) }));
 function setChatTheme(k, quiet = false) {
   if (!LYR_THEMES.some(([x]) => x === k)) k = 'green';
   LS.set('chatTheme', k);
   const b = $('#chat-body'); if (!b) return;
   const shown = k === 'skin' && !SKIN.on ? 'green' : k;
-  for (const [x] of LYR_THEMES) b.classList.toggle('lyrth-' + x, x === shown);
+  lyrThemeOn(b, shown);
   const btn = $('#chat-theme');
   if (btn) btn.title = 'Comments theme: ' + LYR_THEMES.find(([x]) => x === k)[1] + ' (click to pick another)';
   // Re-render nicknames if switching to/from paper theme (contrast)
@@ -863,7 +840,6 @@ function setupChat() {
           if (log) log.scrollTop = 0;
         } else {
           CHAT.mine.push(entry);
-          DB.set('cmt-mine:' + key, CHAT.mine).catch(() => {});
           CHAT.list = chatBuildSchedule(CHAT.raw);
           chatRebuildToPos(Math.max(curPos(), ts));
           chatUpdateMdOverlay(true);
@@ -919,9 +895,7 @@ function setupChat() {
   if (thBtn) {
     thBtn.onclick = () => {
       const r = thBtn.getBoundingClientRect();
-      const cur = LS.get('chatTheme') || LS.get('lyrTheme', 'green');
-      openMenu({ clientX: r.left, clientY: r.bottom }, LYR_THEMES.filter(([k]) => k !== 'skin' || SKIN.on)
-        .map(([k, n]) => ({ label: n, check: cur === k, fn: () => setChatTheme(k) })));
+      openMenu({ clientX: r.left, clientY: r.bottom, clientTop: r.top }, chatThemeItems(), { cols: true });
     };
   }
   setChatTheme(LS.get('chatTheme') || LS.get('lyrTheme', 'green'), true);

@@ -97,7 +97,7 @@ function page({ files = {}, http = null, globals = {}, native: own = {}, plugins
     Capacitor: { Plugins: { SoranixNative: native, CapacitorHttp: capacitorHttp, ...plugins } },
     async fetch(name) {
       const n = decodeURIComponent(String(name));
-      const body = n in files ? files[n] : fs.readFileSync(path.join(ROOT, n));
+      const body = n in files ? files[n] : fs.readFileSync(n === 'soundcloud-main.js' ? path.join(__dirname, '..', n) : path.join(ROOT, n));
       const text = () => (typeof body === 'string' ? body : body.toString('utf8'));
       return { ok: true, text: async () => text(), json: async () => JSON.parse(text()),
         arrayBuffer: async () => { const b = Buffer.from(body); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); } };

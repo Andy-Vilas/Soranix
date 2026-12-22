@@ -1,7 +1,7 @@
 /* Soranix: Navidrome (and other Subsonic / OpenSubsonic servers), the background part.
    Your own music server, asked through its Subsonic API (https://www.subsonic.org/pages/api.jsp,
    https://opensubsonic.netlify.app). Answers come back in the same shapes as from SoundCloud
-   (see SC_FN in main.js), so the player treats every web service alike.
+   (soundcloud-main.js), so the player treats every web service alike.
    Login: the Subsonic token way. Your password is used once, to make the token
    (md5(password + salt)); only the server address, user name, salt and token are kept, in
    navidrome.json in Soranix's settings folder (encrypted with the system keyring where there is
@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { safeStorage } = require('electron');
+const TRUST = require('./server-trust.js');
 
 const API_VERSION = '1.16.1', CLIENT = 'Soranix';
 let fileFor = async () => { throw new Error('Navidrome is not connected'); };   // (set by register)
@@ -59,8 +60,8 @@ function register(ipcMain, app) {
       for (const x of Array.isArray(v) ? v : [v]) q.append(k, String(x));
     }
     let r;
-    try { r = await fetch(`${l.base}/rest/${method}`, { method: 'POST', body: q, signal: AbortSignal.timeout(30000) }); }
-    catch { throw new Error(`Could not reach the server at ${l.base}.`); }
+    try { r = await TRUST.serverFetch(`${l.base}/rest/${method}`, { method: 'POST', body: q.toString(), headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }, signal: AbortSignal.timeout(30000) }); }
+    catch (e) { if (e.certificate) throw e; throw new Error(`Could not reach the server at ${l.base}.`); }
     if (r.status === 404) throw new Error('That address has no Subsonic API (is it the Navidrome address?)');
     let j;
     try { j = (await r.json())['subsonic-response']; } catch { throw new Error(`The server answered ${r.status}, not a Subsonic answer.`); }
@@ -113,9 +114,11 @@ function register(ipcMain, app) {
     // the server address for links to its own web page (Navidrome's /app)
     async base() { return load()?.base || ''; },
     // connect: checked with the server right away; nothing is kept if it says no
-    async setLogin(url, user, pass) {
+    // (yes: the fingerprint of the server's own certificate you said yes to)
+    async setLogin(url, user, pass, yes) {
       const base = cleanBase(url), u = String(user || '').trim(), p = String(pass || '');
       if (!u || !p) throw new Error('give the user name and password');
+      const cert = await TRUST.look(base, String(yes || '')); if (cert) return { cert };
       const salt = crypto.randomBytes(12).toString('hex');
       const l = { base, user: u, salt, token: crypto.createHash('md5').update(p + salt).digest('hex') };
       const j = await call('ping', {}, l);

@@ -88,6 +88,7 @@ function lfToRow(t) {
     track: t.track || 0,
     year: t.year || 0,
     path: t.path || '',
+    single: !!t.single,
     dir: t.dir || '',
     playable: t.playable !== false,
     hasLyrics: !!t.hasLyrics,
@@ -248,6 +249,7 @@ function lfSortMenu(e) {
       LS.set('lfSort', k); lfTreeHead();
       const v = L.view;
       if (v?.kind === 'track' && v.node?.startsWith('lf:') && !v.node.startsWith('lf:album:')) {
+        v.order = null; saveListOrder(v);   // (not a column's any more)
         v.rows = lfSortRows(v.rows); L.sel.clear(); L.anchor = -1; renderView();   // (the selected rows hold other songs now)
       }
     },
@@ -482,13 +484,13 @@ async function lfOpenFiles(addToPlaylistOnly = false) {
   const added = res.added.map(lfToRow);
   if (locOn()) { lfRenderTree(); lfOpenNode('lf:all', false); }
   if (addToPlaylistOnly) {
-    S.pl.push(...added); savePL(); renderPL();
+    if (plUp() && locOn()) plAdd(added, false); else { S.pl.push(...added); renderPL(); }
     showMsg(`ADDED ${added.length} LOCAL SONG${added.length === 1 ? '' : 'S'} TO PLAYLIST`, 2000);
     return;
   }
   if (locOn()) return playList(added, 0);
   // In another mode: add to Soranix playlist window (mixed playlists!)
-  S.pl.push(...added); savePL(); renderPL(); showWin('pl', true);
+  if (plUp() && locOn()) plAdd(added, false); else { S.pl.push(...added); renderPL(); } showWin('pl', true);
   showMsg(`ADDED ${added.length} LOCAL SONG${added.length === 1 ? '' : 'S'} (SWITCH TO LOCAL TO PLAY)`, 2800);
 }
 
@@ -497,6 +499,16 @@ async function lfRemoveFolder(dir) {
   if (!await winConfirm(`Remove "${dir}" from My music?\n(Your files on disk are never deleted.)`, { title: 'REMOVE FOLDER', ok: 'Remove' })) return;
   const res = await window.desktop.lf('remove-folder', dir).catch(() => null);
   if (res) { lfApplyList(res); if (locOn()) { lfRenderTree(); lfOpenNode('lf:folders', false); } }
+}
+
+// songs added with Open file(s) or dropped one by one (a folder's songs go with their folder)
+const lfSingles = tracks => tracks.filter(t => svcOfRow(t) === 'lf' && LF_STATE.byId.get(String(t.id))?.single);
+async function lfRemoveFiles(tracks) {
+  const res = await window.desktop.lf('remove-files', tracks.map(t => String(t.id))).catch(() => null);
+  if (!res) return;
+  lfApplyList(res);
+  if (locOn()) { lfRenderTree(); if (LF_STATE.node?.startsWith('lf:')) lfOpenNode(LF_STATE.node, false); }
+  showMsg(`REMOVED ${songs(tracks.length).toUpperCase()} FROM MY MUSIC`, 2000);
 }
 
 async function lfSongInfo(t) {
@@ -518,6 +530,42 @@ async function lfSongInfo(t) {
   if (open && window.desktop?.lf) window.desktop.lf('show-in-folder', meta.id);
 }
 
+/* Files from outside: Soranix started with them, or "Open with" while it runs (open-files.js) */
+const FILES_IN = { play: null, asked: false };
+async function filesAdded(paths) {
+  const res = await window.desktop.lf('add-paths', paths).catch(() => null);
+  if (!res?.added?.length) { showMsg('NO MUSIC FOUND THERE', 2500); return []; }
+  lfApplyList(res);
+  if (locOn()) { lfRenderTree(); lfOpenNode('lf:all', false); }
+  return res.added.map(lfToRow);
+}
+function filesToPl(rows) {   // (into the playlist window, or Up Next when that's what it shows)
+  if (plUp() && locOn()) plAdd(rows, false); else { S.pl.push(...rows); renderPL(); }
+  showMsg(`ADDED ${rows.length} LOCAL SONG${rows.length === 1 ? '' : 'S'} TO PLAYLIST`, 2200);
+}
+// asked before Choose your music: true when there's something to play
+async function filesAtStart() {
+  const kept = LS.get('filesResume'); LS.del('filesResume');
+  const f = (kept && Date.now() - kept.at < 60000 ? kept : null) || await window.desktop?.startFiles?.().catch(() => null);
+  FILES_IN.asked = true;
+  if (!f?.paths?.length) return false;
+  if (f.add) { filesAdded(f.paths).then(r => r.length && filesToPl(r)); return false; }
+  FILES_IN.play = f.paths;
+  return true;
+}
+window.desktop?.onFiles?.(async f => {
+  if (f.add) { const rows = await filesAdded(f.paths); if (rows.length) filesToPl(rows); return; }
+  // another service, or none chosen yet: the Local player starts with them
+  if (!locOn() || !FILES_IN.asked) {
+    LS.set('filesResume', { paths: f.paths, at: Date.now() });
+    if (!FILES_IN.asked || !S.player) { LS.set('serviceNow', 'lf'); return location.reload(); }
+    showMsg('PLAYING YOUR FILES - SWITCHING TO LOCAL PLAYER...', 3000);
+    return switchService('lf');
+  }
+  const rows = await filesAdded(f.paths);
+  if (rows.length) playList(rows, 0);
+});
+
 async function lfStart() {
   YT.on = true; YT.svc = 'lf'; YT.ready = true; YT.signedIn = true;
   QU.items = LS.get(W().queue, []);
@@ -532,12 +580,14 @@ async function lfStart() {
   await lfRefresh(false);
   switchDone('Local player');
   mixResume();
+  if (FILES_IN.play) { const rows = await filesAdded(FILES_IN.play); FILES_IN.play = null; if (rows.length) playList(rows, 0); }
 }
 
 /* ------------------------------------------------------------------ Drag & drop audio files/folders */
 function setupLocalMusic() {
   if (S._wantLf && !locOn()) lfStart();
   window.desktop?.onLf?.(ev => {
+    if (ev?.type === 'reading' && locOn()) showMsg(`READING YOUR MUSIC: ${ev.n} OF ${ev.all}`, 1500);
     if (ev?.type === 'changed') {
       lfApplyList(ev);
       if (locOn()) { lfRenderTree(); if (LF_STATE.node?.startsWith('lf:')) lfOpenNode(LF_STATE.node, false); }
@@ -575,7 +625,7 @@ function setupLocalMusic() {
     const ontoPl = !!e.target.closest?.('#w-pl');
     if (locOn()) { lfRenderTree(); lfOpenNode('lf:all', false); }
     if (ontoPl || !locOn()) {
-      S.pl.push(...added); savePL(); renderPL();
+      if (plUp() && locOn()) plAdd(added, false); else { S.pl.push(...added); renderPL(); }
       showMsg(`ADDED ${added.length} LOCAL SONG${added.length === 1 ? '' : 'S'} TO PLAYLIST`, 2200);
     } else {
       playList(added, 0);

@@ -67,6 +67,8 @@ Pick a service when Soranix starts, or switch with the logo on the player. Each 
 
 > Unofficial, fan-made project. Not made, endorsed or supported by Spotify, YouTube, SoundCloud, Yandex, Plex, Jellyfin, Pandora, Navidrome, Radio Browser, TuneIn, Discord or Last.fm. "Spotify" is a trademark of Spotify AB; "YouTube Music" is a trademark of Google LLC; "SoundCloud" is a trademark of SoundCloud Global Limited & Co. KG; "Pandora" is a trademark of Pandora Media, LLC; "Discord" is a trademark of Discord Inc.; "Last.fm" is a trademark of Last.fm Ltd.
 
+**New to Soranix? Read [the guide](docs/GUIDE.md)**: every feature and how to use it. It's also in the app: press `F1`.
+
 ## Download
 
 Everything is on the [Releases page](../../releases/latest).
@@ -111,6 +113,8 @@ Download the `.msi` and run it.
   ./Soranix-<version>-x86_64.AppImage --no-sandbox
   ```
 - On Wayland desktops Soranix runs through XWayland, because its see-through windows need X11.
+- **Tiling desktops** (Hyprland, niri, Sway): Soranix is one normal window there, with its windows inside, and runs on Wayland itself. **Settings > Look and windows > Everything in one window** turns it on or off on any Linux desktop.
+- **Open with Soranix** in the file manager plays music files. In a terminal: `soranix song.mp3 ~/Music/Album` plays them, `soranix --enqueue song.mp3` adds them to the playlist window.
 
 ### Portable mode
 
@@ -182,11 +186,11 @@ Spotify Premium mode needs **Spotify Premium** (Spotify's rule for playback in t
 
 **YouTube Music needs no setup:** pick **YouTube Music** when Soranix starts (or click the logo on the player to switch). Sign in with your Google account from the library to get your Liked music and playlists; searching and Discover work without signing in.
 
-**SoundCloud needs no setup either:** pick **SoundCloud**; searching, Discover and playing work right away. For your Likes and playlists, use **Sign in to SoundCloud** in the library: SoundCloud's own sign-in page opens in a window, and once you're in, Soranix keeps the login fresh by itself. SoundCloud's bot check sometimes refuses sign-ins from some networks; then use **Sign in with authorized token** instead: open soundcloud.com in Firefox or Chrome, signed in, press F12 and copy the value of the `oauth_token` cookie (Firefox: Storage > Cookies; Chrome: Application > Cookies), then paste it into Soranix. It stays on your PC, is only sent to SoundCloud, and lasts about a day; Log out removes it.
+**SoundCloud needs no setup either:** pick **SoundCloud**; searching, Discover and playing work right away. For your Likes and playlists, use **Sign in to SoundCloud** in the library: SoundCloud's own sign-in page opens in your browser, which then opens Soranix again. Log out takes Soranix's access away at SoundCloud too.
 
 **Radio and TuneIn need no setup:** pick **Radio** or **TuneIn**. No account needed.
 
-**Navidrome:** pick **Navidrome**, then enter your server's address, your user name and password. Works with any Subsonic / OpenSubsonic server. The password is never saved: Soranix keeps only a login token, encrypted on your PC.
+**Navidrome:** pick **Navidrome**, then enter your server's address, your user name and password. Works with any Subsonic / OpenSubsonic server. A server with a certificate of its own (self-signed, or Caddy's): Soranix shows the certificate and asks once. The password is never saved: Soranix keeps only a login token, encrypted on your PC.
 
 **Plex:** pick **Plex**, then **Sign in with Plex.tv** in the library. Plex's own page opens in your browser, and Soranix finds your server by itself. You need a Plex Media Server with a Music library. If it isn't found, use **Connect with Server URL & Token** instead.
 
@@ -263,7 +267,7 @@ Spotify Premium mode needs **Spotify Premium** (Spotify's rule for playback in t
 - Sign in with any Spotify account, free ones too. Your library, playlists, podcasts, artists and search come from Spotify's web player; each song plays from YouTube Music.
 - Each song is matched on YouTube Music by title, artist and length. Wrong one? Song info > **Wrong song? Pick another** fixes it for good.
 - Your changes save on Spotify: like and unlike, add songs to a playlist (also by dragging a song onto it), remove songs, drag to reorder, create and delete playlists, save other people's.
-- The **crown** button in the library (next to Discord) switches between Spotify Premium (lit) and Spotify Free in one click, without signing in again.
+- The **crown** button in the library's header switches between Spotify Premium (lit) and Spotify Free in one click, without signing in again.
 
 **Local player: your own music files**
 - MP3, FLAC, M4A, OGG / Opus and WAV, with their tags, covers (embedded, or `cover.jpg` / `folder.jpg`) and lyrics (an `.lrc` file next to the song, or lyrics in the file).
@@ -277,8 +281,7 @@ Spotify Premium mode needs **Spotify Premium** (Spotify's rule for playback in t
 - **YouTube Music:** the video's comments with replies; like them, post your own and subscribe. Times written in a comment jump to that moment.
 
 **Download and import**
-- Right-click songs or a playlist > **Download...**: M4A or MP3 with title, artist, album and cover, in a folder named after the playlist, plus an optional `.m3u8`. Spotify songs are matched on YouTube Music; SoundCloud songs come from SoundCloud, as the artist's original file when they allow downloads.
-- My lists > **SoundCloud link...**: paste a SoundCloud song, playlist, album or someone's page to download it.
+- Right-click songs or a playlist > **Download...**: M4A or MP3 with title, artist, album and cover, in a folder named after the playlist, plus an optional `.m3u8`. Spotify songs are matched on YouTube Music; SoundCloud songs can't be downloaded (SoundCloud's rules for apps).
 - My lists > **Import...**: open a playlist file (CSV from TuneMyMusic, Exportify, Soundiiz and others). Each song is found on YouTube Music and marked green, yellow or red; save it as a mixed playlist or download it.
 - The download tools ([yt-dlp](https://github.com/yt-dlp/yt-dlp) and ffmpeg) aren't included: the first download fetches them from their official releases and checks their fingerprints.
 
@@ -293,9 +296,9 @@ Spotify Premium mode needs **Spotify Premium** (Spotify's rule for playback in t
 
 **SoundCloud (in test)**
 - A third service, with the skin in SoundCloud orange. Same windows and controls as the other two.
-- Search with Everything / Tracks / People / Albums / Playlists, Discover (SoundCloud's own sections as a grid of covers), your Likes and playlists.
+- Search with Tracks / People / Playlists, Discover (a few genres, and songs of the people you follow when you're signed in), your Likes and playlists.
 - Right-click a song to like it or add it to one of your SoundCloud playlists; right-click an album, artist or playlist to play, queue or add it without opening it.
-- Songs only on SoundCloud Go+ are marked "(Go+)" and skipped. If SoundCloud asks to check you're human, **Verify SoundCloud** appears in the library.
+- Songs only on SoundCloud Go+ are marked "(Go+)" and skipped. Now Playing names who uploaded the song, with a link to its SoundCloud page.
 
 **Radio (live stations)**
 - Tens of thousands of live internet radio stations from [Radio Browser](https://www.radio-browser.info/), a free, open directory. No account needed.
@@ -339,7 +342,7 @@ Spotify Premium mode needs **Spotify Premium** (Spotify's rule for playback in t
 - Clicking an artist opens the artist window with a Wikipedia bio, details and links (MusicBrainz), looked up by name.
 
 **Discord activity**
-- The Discord button (next to shuffle) shows **"Listening to YouTube Music"** or **"Listening to SoundCloud"** on your Discord profile, with the song, artist, cover and a progress bar. Nothing shows while paused.
+- The Discord button (in the library's header, with Spotify Premium, YouTube Music and SoundCloud only) shows **"Listening to YouTube Music"** or **"Listening to SoundCloud"** on your Discord profile, with the song, artist, cover and a progress bar. Nothing shows while paused.
 - One-time setup in **Settings > Discord activity...**: make a Discord application per service in Discord's Developer Portal (named "YouTube Music" / "SoundCloud", which is what the title shows) and paste its Application ID. For Spotify, Discord already shows your listening by itself when Spotify is connected in Discord.
 
 **Last.fm scrobbling**
@@ -356,9 +359,9 @@ Spotify Premium mode needs **Spotify Premium** (Spotify's rule for playback in t
 - Shows in the taskbar and Alt-Tab like any app.
 
 **Light on your PC**
-- When Soranix is minimized or in the tray, nothing is drawn, so it barely uses the processor while the music plays (about 0.5% of one core in our test).
+- When Soranix is minimized or in the tray, nothing is drawn and the visualizers stop listening. In our test (Local player, all of Soranix's processes together) it then used about 5 to 8% of **one** processor core while music played, and between 8 and 32% of one core with the player and library open.
 - The hidden Spotify web page skips Google's sign-in check and trackers, and closes after a minute without use.
-- Memory, measured on Windows with 1.0.347: about 260 MB with the Local player, about 310 MB with SoundCloud and about 450 MB while YouTube Music plays.
+- Memory, all of Soranix's processes together, on Windows: about 280 to 300 MB with the Local player. Services that run a web page behind the scenes need more: with 1.0.347 we measured about 310 MB with SoundCloud and about 450 MB while YouTube Music plays. MilkDrop, big libraries and more open windows add to it.
 
 **About**
 - **About** has tabs for Soranix, Credits, Keyboard shortcuts and Version history.
@@ -416,7 +419,7 @@ Saved copies take very little space (well under 1 MB for a typical library). Any
 - The visualizers analyse Soranix's own sound locally. Nothing is recorded or sent anywhere.
 - Outside Spotify (and Last.fm, if you connect it), Soranix only contacts public music databases: LRCLIB (lyrics), MusicBrainz and Wikipedia (artist info) and Deezer (related artists). It sends them song or artist names only.
 - In YouTube Music mode, Soranix plays through YouTube Music's own website in a hidden window, signed in with your Google account (if you sign in). Lyrics there also come from a public lyrics service, looked up by the song's YouTube ID.
-- In SoundCloud mode, Soranix asks SoundCloud's web API itself (with the public client ID SoundCloud's website uses) and plays SoundCloud's own stream links. Your SoundCloud token, if you add one, is kept on your PC and only sent to SoundCloud.
+- In SoundCloud mode, Soranix uses SoundCloud's official API. Not signed in, your searches and the songs you play are asked through a small server of Soranix's, which holds the app's key and saves nothing about you. Signed in, Soranix asks SoundCloud directly with your own token; that server only finishes and renews the sign-in. The token is kept encrypted on your PC. What SoundCloud answers isn't kept on disk.
 - The Discord activity is only sent to the Discord app on your PC (its local connection), and only while it's on and something plays.
 - Last.fm, only if you connect it: the song, artist, album, length and time you played it, sent to Last.fm with your Last.fm login. Your Last.fm API key and login stay on your PC.
 - Songs of other people's Spotify playlists come from Spotify's public embed player page (open.spotify.com/embed); nothing about you is sent with it.
@@ -429,7 +432,7 @@ Saved copies take very little space (well under 1 MB for a typical library). Any
 - Radio asks Radio Browser's public servers for stations (what you search, and a station's ID when you play it), then plays the station's own stream. Your favorite stations stay on your PC.
 - Navidrome talks only to the server you enter. Your password is never saved: only the server, user name and a login token (salt + hash), encrypted with Windows' own protection.
 - Song comments are read from the playing song's YouTube or SoundCloud page. Likes and posts are only sent when you press them, with your own account.
-- Downloads: the first one fetches yt-dlp and ffmpeg from their official GitHub releases; songs then come from YouTube Music or SoundCloud.
+- Downloads: the first one fetches yt-dlp and ffmpeg from their official GitHub releases; songs then come from YouTube Music.
 
 ## Building from source
 
@@ -477,9 +480,12 @@ lipo -create voice-arm64 voice-x86_64 -output helpers/voice-mac && rm voice-arm6
 | `spf.js`, `spw-preload.js` | Spotify Free: the library through the hidden open.spotify.com web session, sound from YouTube Music |
 | `local.js`, `local-tags.js` | Local player: My music, playback of your files, and the tag / cover / lyrics reader |
 | `navidrome.js`, `navidrome-main.js` | Navidrome: the player side, and the Subsonic client in the main process |
+| `server-trust.js` | Your own server's certificate (Navidrome, Jellyfin): asks before trusting one no authority signed |
+| `open-files.js` | Music files and folders Soranix is started with |
 | `plex.js`, `plex-main.js` | Plex: the player side, and the Plex client in the main process |
 | `pandora.js`, `pandora-main.js` | Pandora: stations in the player, and Pandora's JSON API (login, Blowfish, playlists) in the main process |
 | `tunein.js`, `tunein-main.js` | TuneIn: stations and podcasts in the player, and TuneIn's directory in the main process |
+| `soundcloud-main.js` | SoundCloud: its official API, sign-in (OAuth with PKCE), likes, playlists and streams, in the main process |
 | `radio.js`, `radio-main.js` | Radio: stations in the player, and the Radio Browser client in the main process |
 | `api.js`, `api-main.js` | Local API: the player's answers, and the server on `127.0.0.1:8889` |
 | `mcp-main.js` | Local API for AI agents: the MCP server on `127.0.0.1:8889/mcp`, and the setups it copies |
@@ -494,6 +500,7 @@ lipo -create voice-arm64 voice-x86_64 -output helpers/voice-mac && rm voice-arm6
 | `skin.js` | Classic Winamp skins (.wsz): reads them and dresses every window |
 | `link-watch.js` | Notices copied music links |
 | `search-commands.js` | Search commands (`artist:"Name"`, `year:1994`...) in every service |
+| `display-layout.js` | Where the see-through layer goes and where the page thinks the monitors are, also with different sizes and scales |
 | `installer/` | WiX installer definition and build script |
 | `electron-builder.yml`, `scripts/vmp-sign.js` | Mac and Linux packaging, and castLabs signing for Mac ([docs/SIGNING.md](docs/SIGNING.md)) |
 | `.github/workflows/` | The GitHub Actions builds: the Windows MSI, and Mac and Linux |
@@ -503,11 +510,28 @@ lipo -create voice-arm64 voice-x86_64 -output helpers/voice-mac && rm voice-arm6
 
 ## Credits
 
-Electron ([castLabs build with Widevine](https://github.com/castlabs/electron-releases), MIT), [Butterchurn](https://github.com/jberg/butterchurn) and Butterchurn presets (MIT), [hls.js](https://github.com/video-dev/hls.js) (Apache 2.0), [koffi](https://koffi.dev) (MIT), [LRCLIB](https://lrclib.net), [MusicBrainz](https://musicbrainz.org), Wikipedia, Deezer API, [Radio Browser](https://www.radio-browser.info/), [Last.fm API](https://www.last.fm/api). Downloads use [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense) and [FFmpeg](https://ffmpeg.org) (GPL), fetched on first use and not shipped with Soranix.
+Electron ([castLabs build with Widevine](https://github.com/castlabs/electron-releases), MIT), [Butterchurn](https://github.com/jberg/butterchurn) and Butterchurn presets (MIT), [milkdrop-preset-converter](https://github.com/jberg/milkdrop-preset-converter) by Jordan Berg (MIT), [hls.js](https://github.com/video-dev/hls.js) (Apache 2.0), [koffi](https://koffi.dev) (MIT), [LRCLIB](https://lrclib.net), [MusicBrainz](https://musicbrainz.org), Wikipedia, Deezer API, [Radio Browser](https://www.radio-browser.info/), [Last.fm API](https://www.last.fm/api). Downloads use [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense) and [FFmpeg](https://ffmpeg.org) (GPL), fetched on first use and not shipped with Soranix. Text fonts: Audiowide, Orbitron, Fredoka, Comic Neue, VT323, Exo 2, Righteous and Varela Round (SIL Open Font License).
 
 Built-in skins: Classic (the default) in four colors, Bento Classified by [Victhor](https://victhor.deviantart.com/) and Nucleo NLog. All rights stay with their authors; see [skins/CREDITS.txt](skins/CREDITS.txt).
 
-Thanks to everyone who sent pull requests, including **nowimhere3**, **brandonpierce**, **seegerd89**, **zubir2k**, **jasonkemm**, **ChrisNourse**, **guiserrao85**, **ktxed**, **Yodalus** (Yandex Music) and **yeager** (Swedish).
+Thanks to everyone who helped build Soranix:
+
+- **[mixooo](https://github.com/mixooo)**: made Soranix
+- **[jasonkemm](https://github.com/jasonkemm)**: Soranix for Android, Pandora, TuneIn, Favorites and Recent, startup sound, skinned window frames, and many fixes
+- **[brandonpierce](https://github.com/brandonpierce)**: Mac fixes, the Windows build on GitHub, FLAC and download fixes, skin colours
+- **[zubir2k](https://github.com/zubir2k)**: Plex, Radio, portable mode, Bahasa Melayu, Local API additions
+- **[UsefAyman](https://github.com/UsefAyman)**: the first Mac and Linux builds
+- **[seegerd89](https://github.com/seegerd89)**: Navidrome, Linux window fixes, skin colours in Now Playing
+- **[guiserrao85](https://github.com/guiserrao85)**: Brazilian Portuguese, sorting your music, windows that snap while you resize them
+- **[ChrisNourse](https://github.com/ChrisNourse)**: Go to album, a resizable Up Next window, YouTube Music fixes
+- **[GhettoBarbieHoodRat](https://github.com/GhettoBarbieHoodRat)**: windows that keep their place, skin fixes
+- **[yeager](https://github.com/yeager)**: Swedish, and the translation system
+- **[csekri](https://github.com/csekri)**: Jellyfin
+- **[Breakerz](https://github.com/Breakerz)**: the Local API, and MCP for AI agents
+- **[Yodalus](https://github.com/Yodalus)**: Yandex Music, Russian
+- **[SDNick484](https://github.com/SDNick484)**: support for Linux distribution packages
+- **[ktxed](https://github.com/ktxed)**: sharp sizes on Retina screens
+- **[nowimhere3](https://github.com/nowimhere3)**: MilkDrop fullscreen across two screens
 
 ## License
 

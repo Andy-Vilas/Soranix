@@ -15,6 +15,9 @@ contextBridge.exposeInMainWorld('desktop', {
   getDisplays: () => ipcRenderer.invoke('get-displays'),
   onDisplays: cb => ipcRenderer.on('displays', (_e, d) => cb(d)),
   platform: process.platform,
+  oneWindow: process.argv.includes('--soranix-one-window'),   // (Linux, tiling desktops: main.js)
+  oneWindowMode: (fn, arg) => ipcRenderer.invoke('one-window', fn || 'get', arg),
+  playerDropped: () => ipcRenderer.invoke('player-dropped'),
   setLanguage: language => ipcRenderer.invoke('set-language', String(language || 'en')),
   onLayerShown: cb => ipcRenderer.on('layer-shown', (_e, v) => cb(v)),
   canSpanDisplays: process.platform !== 'darwin',
@@ -43,7 +46,7 @@ contextBridge.exposeInMainWorld('desktop', {
   // YouTube Music (test): controls the hidden YouTube Music window
   ytm: (fn, args) => ipcRenderer.invoke('ytm', fn, args || []),
   onYtm: cb => ipcRenderer.on('ytm-event', (_e, m) => cb(m)),
-  sc: (fn, args) => ipcRenderer.invoke('sc', fn, args || []),
+  scOfficial: true,   // (SoundCloud's official API: the Android app hasn't got it yet)
   scapi: (fn, args) => ipcRenderer.invoke('scapi', fn, args || []),
   // Navidrome / Subsonic server (navidrome-main.js)
   ndapi: (fn, args) => ipcRenderer.invoke('ndapi', fn, args || []),
@@ -107,6 +110,8 @@ contextBridge.exposeInMainWorld('desktop', {
   captureTarget: which => ipcRenderer.invoke('capture-target', which),
   onDl: cb => ipcRenderer.on('dl-event', (_e, m) => cb(m)),
   startLink: () => ipcRenderer.invoke('start-link'),
+  startFiles: () => ipcRenderer.invoke('start-files'),
+  onFiles: cb => ipcRenderer.on('open-files', (_e, f) => cb(f)),
   linkWatch: on => ipcRenderer.invoke('link-watch', !!on),
   linkNotify: (title, body, text) => ipcRenderer.invoke('link-notify', title, body, text),
   spotifyLinks: on => ipcRenderer.invoke('spotify-links', !!on),

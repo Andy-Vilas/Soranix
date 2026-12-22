@@ -5,11 +5,13 @@
 // through to the desktop and other apps, so the player windows float freely like a
 // classic desktop player. The page is served from http://127.0.0.1:8888/ (the Redirect
 // URI registered with Spotify) by a tiny built-in server, so no Python is needed.
-const { app, BrowserWindow, components, screen, ipcMain, shell, Menu, session, webFrameMain, Notification, Tray, dialog, clipboard } = require('electron');
+const { app, BrowserWindow, components, screen, ipcMain, shell, Menu, session, webFrameMain, Notification, Tray, dialog, clipboard, safeStorage } = require('electron');
 const { PLAYABLE_EXT, UNSUPPORTED_EXT, MIME_BY_EXT, readTags } = require('./local-tags');
+const { scanInBackground, stamp } = require('./local-scan');
 const http = require('http');
 const { spawn, execFile, execFileSync } = require('child_process');
 const fs = require('fs');
+const { pipeline } = require('stream');
 const path = require('path');
 
 const ROOT = __dirname;
@@ -73,7 +75,7 @@ const TYPES = {
   '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.webp': 'image/webp', '.ttf': 'font/ttf',
 };
 // only the app's own files are served (never node_modules or anything else in the folder)
-const PUBLIC = new Set(['index.html', 'i18n.js', 'locales/languages.json', 'app.js', 'search-commands.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'plex.js', 'jellyfin.js', 'yandex.js', 'radio.js', 'pandora.js', 'tunein.js', 'import-dl.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json', 'services.js', 'remote.js', 'api.js']);
+const PUBLIC = new Set(['index.html', 'i18n.js', 'locales/languages.json', 'app.js', 'viz-more.js', 'list-sort.js', 'skin-windows.js', 'text-fonts.js', 'settings-win.js', 'guide.js', 'search-commands.js', 'display-layout.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'plex.js', 'jellyfin.js', 'yandex.js', 'radio.js', 'pandora.js', 'tunein.js', 'import-dl.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json', 'services.js', 'remote.js', 'api.js']);
 const isPublic = rel => PUBLIC.has(rel) || /^icons\/[\w.-]+\.(png|ico|webp)$/.test(rel) || /^vendor\/[\w.-]+\.(js|ttf)$/.test(rel) || /^locales\/[a-z]{2,3}(?:-[a-z0-9]{2,8})*\.json$/i.test(rel);
 // where updates come from (GitHub releases of this repository, nothing else)
 const REPO = 'mixooo/Soranix';
@@ -126,6 +128,8 @@ function byteRange(range, total) {
 function startServer() {
   return new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => {
+      // only under its own name: a website whose name points to this PC could read your music otherwise
+      if (![`127.0.0.1:${PORT}`, `localhost:${PORT}`].includes(req.headers.host)) { res.writeHead(403); return res.end('Forbidden'); }
       let rel;
       try { rel = decodeURIComponent(new URL(req.url, ORIGIN).pathname).replace(/^\/+/, '') || 'index.html'; }
       catch { res.writeHead(400); return res.end(); }
@@ -201,7 +205,7 @@ async function gpuStartCheck() {
   else saveGpu();
   if (GPU.mode === 'auto' && gpuWantOff() !== GPU_OFF_NOW && !app.commandLine.hasSwitch('disable-gpu') && !process.argv.includes('--gpu-checked')) {
     console.log('[gpu] automatic:', GPU.auto.off ? 'off (' + GPU.auto.reason + ')' : 'on', '- restarting');
-    app.relaunch({ execPath: APP_EXE, args: process.argv.slice(1).concat('--gpu-checked') });
+    startAgain(process.argv.slice(1).concat('--gpu-checked'));
     app.exit(0);
     return false;
   }
@@ -229,7 +233,7 @@ app.on('child-process-gone', (_e, d) => {
 ipcMain.handle('gpu', (_e, fn, arg) => {
   if (fn === 'set' && ['auto', 'on', 'off'].includes(arg)) { GPU.mode = arg; saveGpu(); }
   if (fn === 'restart') {
-    app.relaunch({ execPath: APP_EXE, args: process.argv.slice(1).filter(a => a !== '--gpu-checked') });
+    startAgain(process.argv.slice(1).filter(a => a !== '--gpu-checked'));
     app.quit(); setTimeout(() => app.exit(0), 3000);
     return true;
   }
@@ -244,20 +248,41 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 // Soranix almost never opens a new page, so that memory is saved
 app.commandLine.appendSwitch('disable-features', 'SpareRendererForSitePerProcess,BackForwardCache');
 
+// Start Soranix again once this copy has closed.
+// (Linux: not with app.relaunch: its helper, which waits for this copy to end, runs from the AppImage's
+// mount, which goes away with this copy, so the new one never started. A small shell waits
+// instead, up to 10 s. Electron has set CHROME_DESKTOP and EGL_PLATFORM=wayland for this copy by
+// now: passed on, CHROME_DESKTOP makes the new copy's helper processes fail to start ("Did not
+// receive ping from zygote child", "GPU process isn't usable") and EGL_PLATFORM is wrong for X11.)
+function startAgain(args) {
+  if (!IS_LINUX) return app.relaunch({ execPath: APP_EXE, args });
+  const env = { ...process.env }; delete env.CHROME_DESKTOP; delete env.EGL_PLATFORM;
+  const wait = 'i=0; while kill -0 "$0" 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; exec "$@"';
+  spawn('/bin/sh', ['-c', wait, String(process.pid), APP_EXE, ...args], { detached: true, stdio: 'ignore', env }).unref();
+}
+// Linux, tiling desktops (Hyprland, niri, Sway...; #52): they put every window in a tile and may
+// ignore where a window wants to be, so a see-through layer over the whole screen can't work there.
+// Soranix is one normal window then, with its own windows inside, and runs on Wayland itself.
+// Automatic on those desktops; Settings > Everything in one window turns it on or off anywhere.
+const ONE_FILE = path.join(app.getPath('userData'), 'one-window.json');
+const ONE = (() => { try { return JSON.parse(fs.readFileSync(ONE_FILE, 'utf8')) || {}; } catch { return {}; } })();
+const saveOne = () => { try { fs.writeFileSync(ONE_FILE, JSON.stringify(ONE)); } catch {} };
+const TILING = IS_LINUX && (!!(process.env.HYPRLAND_INSTANCE_SIGNATURE || process.env.NIRI_SOCKET || process.env.SWAYSOCK) ||
+  /hyprland|niri|sway|river/i.test(process.env.XDG_CURRENT_DESKTOP || ''));
+const oneWanted = () => IS_LINUX && (ONE.mode === 'on' || (ONE.mode !== 'off' && TILING));
+const ONE_WINDOW = oneWanted() || process.env.SORANIX_ONE_WINDOW === '1';
+if (IS_LINUX && ONE_WINDOW && process.env.WAYLAND_DISPLAY && !process.argv.includes('--ozone-platform=wayland')) {
+  // (the launcher asks for X11)
+  startAgain(process.argv.slice(1).filter(a => !/^--ozone-platform(=|$)/.test(a)).concat('--ozone-platform=wayland'));
+  app.exit(0);
+}
+
 // Linux: the see-through, click-through layer needs X11 window shapes. Under Wayland,
 // start again through XWayland (the .deb launcher already passes this switch).
 // (the command line itself is checked: newer Electron sets ozone-platform=wayland on its own, so
 // app.commandLine.hasSwitch('ozone-platform') is always true and the restart never happened)
-if (IS_LINUX && !process.argv.some(a => /^--ozone-platform(=|$)/.test(a)) && process.env.XDG_SESSION_TYPE === 'wayland') {
-  // (not with app.relaunch: its helper, which waits for this copy to end, runs from the AppImage's
-  // mount, which goes away with this copy, so the new one never started. A small shell waits
-  // instead, up to 10 s. Electron has set CHROME_DESKTOP and EGL_PLATFORM=wayland for this copy by
-  // now: passed on, CHROME_DESKTOP makes the new copy's helper processes fail to start ("Did not
-  // receive ping from zygote child", "GPU process isn't usable") and EGL_PLATFORM is wrong for X11.)
-  const env = { ...process.env }; delete env.CHROME_DESKTOP; delete env.EGL_PLATFORM;
-  const wait = 'i=0; while kill -0 "$0" 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; exec "$@"';
-  spawn('/bin/sh', ['-c', wait, String(process.pid), process.env.APPIMAGE || process.execPath, ...process.argv.slice(1), '--ozone-platform=x11'],
-    { detached: true, stdio: 'ignore', env }).unref();
+if (IS_LINUX && !ONE_WINDOW && !process.argv.some(a => /^--ozone-platform(=|$)/.test(a)) && process.env.XDG_SESSION_TYPE === 'wayland') {
+  startAgain([...process.argv.slice(1), '--ozone-platform=x11']);
   app.exit(0);
 }
 
@@ -266,11 +291,15 @@ if (IS_LINUX && !process.argv.some(a => /^--ozone-platform(=|$)/.test(a)) && pro
 // it is refreshed about 15 times a second, so the preview looks live.
 const PREVIEW = { until: 0, keys: false };
 // what Windows does with helpers and the registry, done the Mac / Linux way
+const LAYOUT = require('./display-layout.js');   // (where the layer goes, and the monitors as the page sees them)
 const PORTED = IS_WIN ? null : require('./mac-linux.js');
 // and what Soranix asks Windows itself for
 const WINDOWS = IS_WIN ? require('./windows-audio.js') : null;
 let win = null;   // the see-through layer that draws every Soranix window
 let host = null;  // small player-sized window: the one the taskbar and Alt-Tab show
+// Mac: no such window (it showed behind the player, and in Mission Control: #11): the Dock icon stands
+// for Soranix there. Nor in one-window mode. host is then simply the same window as win.
+const NO_HOST = IS_MAC || ONE_WINDOW;
 if (IS_WIN) app.setAppUserModelId('Soranix');
 const FIRST_COPY = app.requestSingleInstanceLock();
 if (!FIRST_COPY) app.quit();
@@ -279,6 +308,18 @@ else clearPortableTmp();   // (only the first copy: another one still uses them)
 // a music link Soranix was started with (spotify: links, when Settings > Links sends them here)
 const linkArg = argv => (argv || []).find(a => /^spotify:/i.test(a) || /^https?:\/\/(open\.spotify\.com|music\.youtube\.com|(www\.)?soundcloud\.com)\//i.test(a)) || '';
 let startLink = linkArg(process.argv);
+// music files and folders it was started with ("Open with", the command line): open-files.js. Kept
+// until the page is there to ask for them; from then on they're sent to it
+const FILES = require('./open-files.js');
+let startFiles = FIRST_COPY ? FILES.filesIn(process.argv, process.cwd(), __dirname) : null, filesAsked = false;
+const openFiles = FILES.gather(f => {
+  if (filesAsked && win && !win.isDestroyed()) return win.webContents.send('open-files', f);
+  if (startFiles) startFiles.paths.push(...f.paths.filter(p => !startFiles.paths.includes(p))); else startFiles = f;
+});
+// the browser coming back from SoundCloud's sign-in page (soranix://soundcloud/callback): soundcloud-main.js
+// checks it. Never logged: it carries a one-time code
+let scBack = () => {};
+const backArg = argv => (argv || []).find(a => /^soranix:/i.test(a)) || '';
 // Settings > Close to tray / Open when Windows starts (kept here: needed before the page loads).
 // TRAY.tray = closing the player keeps Soranix running in the tray (on unless turned off);
 // minimizing is always a normal minimize to the taskbar. (Saved as closeTray: the old "tray"
@@ -301,6 +342,7 @@ let layerWant = true, layerTimerOn = 0;
 function layerOn(on) {
   if (!win || win.isDestroyed()) return;
   layerWant = on;
+  if (ONE_WINDOW) { if (on) win.show(); return; }   // (a normal window)
   if (!IS_WIN) { if (on) { win.show(); } else win.hide(); return; }
   clearTimeout(layerTimerOn);
   if (!on) { if (win.getOpacity() !== 0) win.setOpacity(0); return; }
@@ -318,6 +360,7 @@ const layerShown = () => !!win && !win.isDestroyed() && win.isVisible() && !win.
 // bring Soranix back from the tray (or the taskbar)
 function showPlayer() {
   shownAt = Date.now();   // (the focus moves that follow aren't a "click to minimize")
+  if (IS_MAC) app.show();
   if (host && !host.isDestroyed()) { host.show(); if (host.isMinimized()) host.restore(); host.setSkipTaskbar(false); }
   if (win && !win.isDestroyed()) { layerOn(true); win.moveTop(); win.focus(); }
 }
@@ -325,6 +368,7 @@ function showPlayer() {
 function minimizePlayer() {
   if (!host || host.isDestroyed()) return;
   shownAt = 0;
+  if (NO_HOST) return IS_MAC ? app.hide() : win.minimize();   // (Mac: a click on the Dock icon brings it back)
   // Hiding the layer hands the focus to the player window before it has gone down, and its focus
   // handler then showed the layer again. Under X11 that show / hide within a few milliseconds
   // left the layer unmapped while Electron counted it as shown, so a taskbar click brought back
@@ -332,7 +376,7 @@ function minimizePlayer() {
   // the minimize is done (or didn't happen: a second at most).
   minimizing = true; clearTimeout(minimizingTimer);
   minimizingTimer = setTimeout(() => { minimizing = false; }, 1000);
-  if (!IS_MAC) layerOn(false);   // (the picture underneath is what animates down)
+  layerOn(false);   // (the picture underneath is what animates down)
   host.minimize();
 }
 // Soranix's close (its X, Alt+F4): to the tray when Close to tray is on (keeps playing), else quit
@@ -353,10 +397,14 @@ function hideToTray() {
 // Soranix again (with nothing to say which link), so the link of the last notification plays
 let noteLink = null;
 const CMD = argv => (argv.map(a => /^--cmd=(toggle|next|prev)$/.exec(a)).find(Boolean) || [])[1];
-app.on('second-instance', (_e, argv) => {
+app.on('second-instance', (_e, argv, cwd) => {
   // Linux: Play / Pause, Next, Previous in the icon's right-click menu (electron-builder.yml)
   if (CMD(argv) && win && !win.isDestroyed()) return win.webContents.send('thumb-cmd', CMD(argv));
+  const files = FILES.filesIn(argv, cwd, __dirname);
+  if (files?.add) return openFiles(files);   // (added quietly: what you're doing stays in front)
   showPlayer();
+  if (files) return openFiles(files);
+  if (backArg(argv)) { scBack(backArg(argv)); return; }
   if (!win || win.isDestroyed()) return;
   let l = linkArg(argv);
   if (!l && noteLink && Date.now() - noteLink.at < 30 * 60000) l = noteLink.text;
@@ -367,10 +415,11 @@ app.on('window-all-closed', () => app.quit());
 // macOS: clicking the Dock icon brings the player back
 app.on('open-url', (e, url) => {
   e.preventDefault();
+  if (backArg([url])) { showPlayer(); scBack(url); return; }
   const l = linkArg([url]); if (!l) return;
   if (win && !win.isDestroyed()) { showPlayer(); win.webContents.send('link-event', { type: 'open', text: l }); } else startLink = l;
 });
-app.on('activate', () => { if (host && !host.isDestroyed() && !host.isVisible()) return showPlayer(); if (host && host.isMinimized()) host.restore(); if (win && !win.isDestroyed()) { win.show(); win.focus(); } });
+app.on('activate', () => { if (IS_MAC) return showPlayer(); if (host && !host.isDestroyed() && !host.isVisible()) return showPlayer(); if (host && host.isMinimized()) host.restore(); if (win && !win.isDestroyed()) { win.show(); win.focus(); } });
 
 app.whenReady().then(async () => {
   if (!(await gpuStartCheck())) return;   // (Automatic changed its mind: restarting)
@@ -435,7 +484,11 @@ app.whenReady().then(async () => {
   // windows over the other one never show (#74). There the layer covers one display: the
   // player's when Soranix starts or the displays change, and it stays there in between.
   // (The setting only changes after a log out, so it's read once, when a second display shows up.)
+  // Moved to another display (the player dropped there, or the Dock / menu bar icon's menu; #117), it's
+  // remembered for the next start.
+  const DISPLAY_FILE = path.join(app.getPath('userData'), 'layer-display.json');
   let separateSpaces = null, layerDisplay = null;
+  if (IS_MAC) try { layerDisplay = JSON.parse(fs.readFileSync(DISPLAY_FILE, 'utf8')).id ?? null; } catch {}
   const oneDisplay = () => {
     if (!IS_MAC || screen.getAllDisplays().length < 2) return false;
     if (separateSpaces === null) {
@@ -445,6 +498,10 @@ app.whenReady().then(async () => {
     return separateSpaces;
   };
   const span = () => {
+    if (ONE_WINDOW) {   // (the window itself is all the room there is)
+      const [w, h] = win && !win.isDestroyed() ? win.getContentSize() : [1240, 760];
+      return { bounds: { x: 0, y: 0, width: w, height: h }, displays: [{ id: 1, primary: true, scaleFactor: 1, x: 0, y: 0, w, h, fx: 0, fy: 0, fw: w, fh: h }] };
+    }
     let ds = screen.getAllDisplays();
     if (oneDisplay()) {
       let d = ds.find(x => x.id === layerDisplay);
@@ -455,37 +512,34 @@ app.whenReady().then(async () => {
       }
       ds = [d];
     }
-    const L = Math.min(...ds.map(d => d.bounds.x)), T = Math.min(...ds.map(d => d.bounds.y));
-    const R = Math.max(...ds.map(d => d.bounds.x + d.bounds.width)), B = Math.max(...ds.map(d => d.bounds.y + d.bounds.height));
-    const prim = screen.getPrimaryDisplay().id;
-    return {
-      bounds: { x: L, y: T, width: R - L, height: B - T },
-      displays: ds.map(d => ({
-        id: d.id, primary: d.id === prim, scaleFactor: d.scaleFactor,
-        x: d.workArea.x - L, y: d.workArea.y - T, w: d.workArea.width, h: d.workArea.height,
-        fx: d.bounds.x - L, fy: d.bounds.y - T, fw: d.bounds.width, fh: d.bounds.height,
-      })),
-    };
+    return LAYOUT.computeSpan(ds, screen.getPrimaryDisplay().id);
   };
-  const first = span().bounds;
+  // Windows: monitors can each have their own scale, but the layer has only one, so its place and
+  // the monitors are worked out in real screen pixels (display-layout.js, #38). layerAt: where the
+  // layer is and its scale, as measured; pageDisplays: the monitors as the page sees them from there.
+  let layerAt = null, pageDisplays = null, layerLate = false;
+  const layerTake = got => { if (got) { layerAt = got.layer; pageDisplays = got.displays; } return !!got; };
+  const WIN_LAYER = IS_WIN && !ONE_WINDOW;
+  const first = WIN_LAYER ? LAYOUT.layerStart(screen) : span().bounds;
 
   // Like the classic player, Soranix has one main window that the taskbar and Alt-Tab know
   // about, sized to just the player. It sits right underneath the player and shows a picture
   // of it (that picture is what Alt-Tab and the taskbar preview display). The full-screen
   // layer is "owned" by it: it stays on top of it, minimizes and restores with it, and is
   // left out of Alt-Tab and the taskbar.
-  host = new BrowserWindow({
+  if (!NO_HOST) host = new BrowserWindow({
     x: first.x + 16, y: first.y + 16, width: 275, height: 232,
     frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false,
     resizable: false, maximizable: false, fullscreenable: false,
     title: 'Soranix', icon: ICON, show: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
   });
-  host.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(
+  if (!NO_HOST) host.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(
     '<!DOCTYPE html><html><head><title>Soranix</title><style>html,body{margin:0;background:transparent;overflow:hidden}' +
-    'img{display:block;width:100vw;height:100vh;visibility:hidden}img.on{visibility:visible}</style></head>' +
+    // (only a picture: never dragged away as a "download.png", #38)
+    'img{display:block;width:100vw;height:100vh;visibility:hidden;pointer-events:none;-webkit-user-drag:none}img.on{visibility:visible}</style></head>' +
     "<body><img id=\"i\" alt=\"\" onload=\"this.classList.add('on')\" onerror=\"this.classList.remove('on')\"></body></html>"));
-  if (IS_WIN) host.setAppDetails({
+  if (WIN_LAYER) host.setAppDetails({
     appId: 'Soranix', appIconPath: ICON, appIconIndex: 0,
     // packaged Soranix.exe relaunches itself; the dev copy needs the folder path too
     relaunchCommand: app.isPackaged ? `"${process.execPath}"` : `"${process.execPath}" "${ROOT}"`, relaunchDisplayName: 'Soranix',
@@ -508,7 +562,7 @@ app.whenReady().then(async () => {
     const m = 80;
     return p.y >= b.y + b.height - m || p.y < b.y + m || p.x < b.x + m || p.x >= b.x + b.width - m;
   };
-  host.on('focus', () => {
+  host?.on('focus', () => {
     // (Windows may focus the host while it minimizes: focusing the layer then would show it again
     //  and leave the player stuck on screen)
     if (minimizing || !win || win.isDestroyed() || host.isMinimized() || !host.isVisible()) return;
@@ -521,9 +575,9 @@ app.whenReady().then(async () => {
     win.moveTop(); win.focus();
   });
   // A blur caused by minimizing must not turn the next taskbar restore into another minimize.
-  host.on('minimize', () => { shownAt = Date.now(); playerBlur = null; minimizing = false; clearTimeout(minimizingTimer); });
+  host?.on('minimize', () => { shownAt = Date.now(); playerBlur = null; minimizing = false; clearTimeout(minimizingTimer); });
   app.on('browser-window-blur', (_e, w) => { if (w === win) { const p = screen.getCursorScreenPoint(); playerBlur = { at: Date.now(), x: p.x, y: p.y }; } });
-  host.on('closed', () => quitApp());
+  host?.on('closed', () => quitApp());
 
   // Buttons under the taskbar preview (point at Soranix on the taskbar):
   // previous, play, pause, stop, next. They work without bringing Soranix to the front.
@@ -555,9 +609,36 @@ app.whenReady().then(async () => {
     return thumbIcons;
   };
   const send = cmd => () => { if (win && !win.isDestroyed()) win.webContents.send('thumb-cmd', cmd); };
+  /* Mac with separate Spaces: the layer, with every Soranix window, on another display */
+  function layerTo(id) {
+    if (!oneDisplay() || !win || win.isDestroyed() || !screen.getAllDisplays().some(d => d.id === id)) return null;
+    const from = span().bounds; layerDisplay = id;
+    const sp = span();
+    win.setBounds(sp.bounds); win.webContents.send('displays', sp.displays);
+    try { fs.writeFileSync(DISPLAY_FILE, JSON.stringify({ id })); } catch {}
+    return { dx: from.x - sp.bounds.x, dy: from.y - sp.bounds.y };
+  }
+  const otherDisplay = () => {
+    if (!oneDisplay()) return [];
+    return [{ type: 'separator' }, { label: nativeText('Move to the next display'), click: () => {
+      span();   // (sets the one it's on)
+      const ds = screen.getAllDisplays(), i = ds.findIndex(d => d.id === layerDisplay);
+      showPlayer(); layerTo(ds[(i + 1) % ds.length].id);
+    } }];
+  };
+  // the player was dropped: with the mouse on another display, Soranix goes there. Answers how far
+  // the page's corner moved, so the player lands under the mouse
+  ipcMain.handle('player-dropped', () => {
+    if (!oneDisplay()) return null;
+    span();
+    const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    return d.id === layerDisplay ? null : layerTo(d.id);
+  });
+  if (IS_MAC) for (const ev of ['display-added', 'display-removed']) screen.on(ev, () => { setThumbar(); refreshTrayMenu(); });
   function setThumbar() {
     if (IS_MAC) return app.dock?.setMenu(Menu.buildFromTemplate([
       { label: nativeText('Play / Pause'), click: send('toggle') }, { label: nativeText('Next'), click: send('next') }, { label: nativeText('Previous'), click: send('prev') },
+      ...otherDisplay(),
     ]));
     if (!host || host.isDestroyed() || process.platform !== 'win32') return;
     const i = getIcons();
@@ -572,34 +653,56 @@ app.whenReady().then(async () => {
 
   refreshNativeMenus = setThumbar;
 
+  const one = ONE.bounds || {};
   win = new BrowserWindow({
-    // macOS drags child windows along with their parent, and the host moves under the
-    // player, so there the layer stands alone and follows the host's minimize / restore
-    parent: IS_MAC ? undefined : host, skipTaskbar: true,
+    ...(NO_HOST ? {} : { parent: host }), skipTaskbar: !NO_HOST,
     x: first.x, y: first.y, width: first.width, height: first.height,
     frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false,
     enableLargerThanScreen: IS_MAC,
     resizable: false, movable: false, maximizable: false, fullscreenable: false,
     title: 'Soranix', icon: ICON, show: false,
+    // (a normal window: with a title bar of the desktop's own, except where windows are tiles)
+    ...(ONE_WINDOW ? {
+      x: undefined, y: undefined, width: one.width || 1240, height: one.height || 760, minWidth: 320, minHeight: 260,
+      frame: !TILING, transparent: false, backgroundColor: '#10161d', hasShadow: true,
+      resizable: true, movable: true, maximizable: true, fullscreenable: true,
+    } : {}),
     webPreferences: {
+      additionalArguments: ONE_WINDOW ? ['--soranix-one-window'] : [],
       preload: path.join(ROOT, 'preload.js'), contextIsolation: true, nodeIntegration: false,
       autoplayPolicy: 'no-user-gesture-required', // a music player may start audio without an extra click
       backgroundThrottling: false,                // keep playback and timers running when the app isn't focused
       spellcheck: false,                          // (no spelling checker loaded for the search boxes)
     },
   });
+  if (NO_HOST) { host = win; win.on('closed', () => quitApp()); }
+  if (IS_MAC) win.setHiddenInMissionControl?.(true);   // (a see-through sheet as big as the screen there)
+  if (ONE_WINDOW) {
+    let sizeTimer = 0;
+    win.on('resize', () => {
+      if (win.isDestroyed()) return;
+      win.webContents.send('displays', span().displays);
+      clearTimeout(sizeTimer);
+      sizeTimer = setTimeout(() => {
+        if (win.isDestroyed() || win.isMaximized() || win.isFullScreen()) return;
+        const [width, height] = win.getSize(); ONE.bounds = { width, height }; saveOne();
+      }, 800);
+    });
+  }
+  if (WIN_LAYER) layerTake(LAYOUT.placeLayer(screen, win));   // (before the page asks for the monitors)
   // Windows / macOS: clicks pass through until the mouse is over a Soranix window (the page
   // reports it). Linux can't forward mouse moves to an ignoring window, so there the layer's
   // X11 shape alone decides what it covers (see setShape below); start with almost nothing.
-  if (IS_LINUX) { try { win.setShape([{ x: 0, y: 0, width: 1, height: 1 }]); } catch {} }
+  if (ONE_WINDOW) { /* (a normal window takes its own clicks) */ }
+  else if (IS_LINUX) { try { win.setShape([{ x: 0, y: 0, width: 1, height: 1 }]); } catch {} }
   else win.setIgnoreMouseEvents(true, { forward: true });
   // The layer goes and comes back with the player. (On Windows it's owned by the host, which
   // should hide it too, but doesn't always: the player stayed on screen after a minimize.)
-  host.on('minimize', () => layerOn(false));
-  host.on('restore', () => { if (win && !win.isDestroyed() && host.isVisible()) { layerOn(true); win.moveTop(); win.focus(); } });
+  if (!NO_HOST) host.on('minimize', () => layerOn(false));
+  if (!NO_HOST) host.on('restore', () => { if (win && !win.isDestroyed() && host.isVisible()) { layerOn(true); win.moveTop(); win.focus(); } });
   // Windows: a minimize from the taskbar (or Win+Down, or the taskbar preview's menu) hides the
   // player the moment it's asked, before the minimize animation, not after it
-  if (IS_WIN) host.hookWindowMessage(0x0112 /* WM_SYSCOMMAND */, wParam => {
+  if (WIN_LAYER) host.hookWindowMessage(0x0112 /* WM_SYSCOMMAND */, wParam => {
     try { if ((wParam.readUInt32LE(0) & 0xFFF0) === 0xF020 /* SC_MINIMIZE */) layerOn(false); } catch {}
   });
   // Electron doesn't always say "restored" for this frameless see-through window, which left
@@ -607,7 +710,7 @@ app.whenReady().then(async () => {
   // kept in step with the player window here: up when it's up, gone when it's minimized or in
   // the tray. (A cheap check; nothing changes while they already match.)
   const syncLayer = () => {
-    if (minimizing || !win || win.isDestroyed() || !host || host.isDestroyed() || IS_MAC) return;
+    if (NO_HOST || minimizing || !win || win.isDestroyed() || !host || host.isDestroyed()) return;
     const want = host.isVisible() && !host.isMinimized();
     if (want === layerShown()) return;
     if (want) { layerOn(true); win.moveTop(); if (host.isFocused()) win.focus(); } else layerOn(false);
@@ -620,7 +723,7 @@ app.whenReady().then(async () => {
   // (macOS with a second display does it too: the one-display layer came up 74 pt too high.)
   let layerFixAt = 0;
   const keepLayerPlace = () => {
-    if (!(IS_LINUX || oneDisplay()) || !win || win.isDestroyed() || !win.isVisible() || visualizerFullscreen) return;
+    if (ONE_WINDOW || !(IS_LINUX || oneDisplay()) || !win || win.isDestroyed() || !win.isVisible() || visualizerFullscreen) return;
     const want = span().bounds, b = win.getBounds();
     if (b.x === want.x && b.y === want.y && b.width === want.width && b.height === want.height) return;
     if (Date.now() - layerFixAt < 1000) return;   // (never a tug of war with the window manager)
@@ -636,7 +739,7 @@ app.whenReady().then(async () => {
     host.show(); win.show(); setThumbar();
     // Safeguard: shortly after start the player is up and not minimized, so it can never come
     // up stuck out of reach (a stray minimize at start)
-    if (IS_WIN) setTimeout(() => {
+    if (WIN_LAYER) setTimeout(() => {
       if (!host || host.isDestroyed() || !host.isVisible()) return;
       if (host.isMinimized()) host.restore();
       if (!layerShown()) { layerOn(true); win.moveTop(); }
@@ -645,9 +748,9 @@ app.whenReady().then(async () => {
   // The player layer minimized by itself (Win+Down while it has the keyboard...): minimize
   // Soranix as a whole instead, so the taskbar button brings both back together
   // (layerOn restores the layer with it)
-  if (IS_WIN) win.on('minimize', () => { if (host && !host.isDestroyed() && !host.isMinimized()) minimizePlayer(); });
+  if (WIN_LAYER) win.on('minimize', () => { if (host && !host.isDestroyed() && !host.isMinimized()) minimizePlayer(); });
   // Close to tray: Alt+F4 (or Windows closing the window) hides Soranix to the tray instead of quitting
-  for (const w of [host, win]) w.on('close', e => { if (!appQuitting && TRAY.tray && tray) { e.preventDefault(); hideToTray(); } });
+  for (const w of new Set([host, win])) w.on('close', e => { if (!appQuitting && TRAY.tray && tray) { e.preventDefault(); hideToTray(); } });
   // Windows forgets the buttons when the taskbar restarts or the window is restored: set them again
   host.on('show', setThumbar);
   host.on('restore', () => { shownAt = Date.now(); setThumbar(); });
@@ -676,7 +779,7 @@ app.whenReady().then(async () => {
     const key = JSON.stringify(rects);
     if (!force && key === shapeKey) return;
     shapeKey = key; shapeRects = rects;
-    if (!IS_MAC) {
+    if (!IS_MAC && !ONE_WINDOW) {
       try { win.setShape(rects); } catch (e) { console.error('setShape', e); }
     }
   };
@@ -807,7 +910,7 @@ app.whenReady().then(async () => {
   // So the mouse position is also checked here against the areas the page covers.
   let pageOver = false, polledOver = false, layerQuitting = false;
   const layerVisible = () => !layerQuitting && win && !win.isDestroyed() &&
-    win.isVisible() && !win.isMinimized() && !host.isDestroyed() && !host.isMinimized() && (!IS_WIN || layerWant);
+    win.isVisible() && !(IS_MAC && app.isHidden()) && !win.isMinimized() && !host.isDestroyed() && !host.isMinimized() && (!IS_WIN || layerWant);
   // The page draws 30 times a second (time, analyser, scrolling title) and MilkDrop 60. With
   // background throttling off (for playback) the browser never tells it nobody can see it, so
   // it kept drawing while minimized or in the tray: it's told here, and rests meanwhile.
@@ -818,19 +921,21 @@ app.whenReady().then(async () => {
     if (v !== lastShown) { lastShown = v; win.webContents.send('layer-shown', v); }
   };
   for (const w of [host, win]) for (const ev of ['minimize', 'restore', 'show', 'hide']) w.on(ev, () => setTimeout(tellShown, 0));
+  if (IS_MAC) setInterval(tellShown, 1000);   // (hidden and shown again by the Dock or Cmd+H)
   win.webContents.on('did-finish-load', () => { lastShown = null; setTimeout(tellShown, 0); });
   const applyHover = () => {
-    if (!IS_LINUX && win && !win.isDestroyed()) {
+    if (!IS_LINUX && !ONE_WINDOW && win && !win.isDestroyed()) {
       win.setIgnoreMouseEvents(!layerVisible() || !(polledOver || (!visualizerFullscreen && pageOver)), { forward: true });
     }
   };
   function cursorOverShape(p) {
-    const b = win.getBounds(), x = p.x - b.x, y = p.y - b.y;
+    const b = win.getBounds(), { x, y } = layerAt ? LAYOUT.screenPointToPage(screen.dipToScreenPoint(p), layerAt) : { x: p.x - b.x, y: p.y - b.y };
     return shapeRects.some(r => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height);
   }
   const setFullscreenLevel = active => {
     if (active === visualizerFullscreen) return;
     visualizerFullscreen = active;
+    if (ONE_WINDOW) { win.setFullScreen(active); return; }
     if (active) win.setAlwaysOnTop(true, 'screen-saver');
     else {
       win.setAlwaysOnTop(false);
@@ -877,7 +982,7 @@ app.whenReady().then(async () => {
   ipcMain.on('ui-hover', (e, over) => {
     if (win && !win.isDestroyed() && e.sender === win.webContents) { pageOver = !!over; applyHover(); }
   });
-  if (!IS_LINUX) setInterval(() => {
+  if (!IS_LINUX && !ONE_WINDOW) setInterval(() => {
     if (!layerVisible()) return;
     const p = screen.getCursorScreenPoint(), over = cursorOverShape(p);
     if (over !== polledOver) { polledOver = over; applyHover(); }
@@ -917,11 +1022,17 @@ app.whenReady().then(async () => {
   // Minimizing / restoring the player made Electron mark both windows always-on-top (WS_EX_TOPMOST),
   // so after Alt-Tab Soranix stayed above every other app. Put the real setting back each time.
   const fixTop = () => {
-    if (!win || win.isDestroyed() || host.isDestroyed()) return;
+    if (NO_HOST || !win || win.isDestroyed() || host.isDestroyed()) return;
     if (host.isAlwaysOnTop()) host.setAlwaysOnTop(false);
     if (!visualizerFullscreen && win.isAlwaysOnTop() !== normalOnTop) win.setAlwaysOnTop(normalOnTop, 'floating');
   };
   for (const ev of ['minimize', 'restore', 'show']) host.on(ev, () => { fixTop(); setTimeout(fixTop, 150); });
+  // Settings > Everything in one window (Linux)
+  ipcMain.handle('one-window', (_e, fn, arg) => {
+    if (fn === 'set' && ['auto', 'on', 'off'].includes(arg)) { ONE.mode = arg; saveOne(); }
+    if (fn === 'restart') { startAgain(process.argv.slice(1).filter(a => a !== '--gpu-checked' && a !== '--tray' && !/^--ozone-platform(=|$)/.test(a))); quitApp(); }
+    return { mode: ONE.mode || 'auto', active: ONE_WINDOW, next: oneWanted(), tiling: TILING };
+  });
   // Settings > Always on top: keep the Soranix windows above other apps
   ipcMain.on('on-top', (_e, on) => {
     normalOnTop = !!on;
@@ -995,8 +1106,9 @@ app.whenReady().then(async () => {
       { label: nativeText('Play / Pause'), click: cmd('toggle') },
       { label: nativeText('Next'), click: cmd('next') },
       { label: nativeText('Previous'), click: cmd('prev') },
+      ...otherDisplay(),
       { type: 'separator' },
-      { label: nativeText('Restart Soranix'), click: () => { app.relaunch({ execPath: APP_EXE, args: process.argv.slice(1).filter(a => a !== '--gpu-checked' && a !== '--tray') }); quitApp(); } },
+      { label: nativeText('Restart Soranix'), click: () => { startAgain(process.argv.slice(1).filter(a => a !== '--gpu-checked' && a !== '--tray')); quitApp(); } },
       { label: nativeText('Quit Soranix (close completely)'), click: () => quitApp() },
     ]));
     refreshTrayMenu();
@@ -1046,11 +1158,10 @@ app.whenReady().then(async () => {
   app.on('before-quit', () => {
     quitting = true;
     try { if (ytm && !ytm.isDestroyed()) ytm.destroy(); } catch {}
-    SC.destroy();
   });
   const YTM_URL = 'https://music.youtube.com/';
   const YTM_BRIDGE = fs.readFileSync(path.join(ROOT, 'ytm-bridge.js'), 'utf8');
-  const YTM_CALLS = new Set(['hello', 'state', 'play', 'pause', 'seek', 'vol', 'next', 'prev', 'load', 'search', 'liked', 'playlists', 'playlist', 'frame', 'videoFor', 'songFor', 'account', 'find', 'findPage', 'album', 'artist', 'home', 'shelfMore', 'history', 'cue', 'like', 'unlike', 'addToPlaylist', 'song', 'page']);
+  const YTM_CALLS = new Set(['hello', 'state', 'play', 'pause', 'seek', 'vol', 'next', 'prev', 'load', 'hold', 'search', 'liked', 'playlists', 'playlist', 'frame', 'videoFor', 'songFor', 'account', 'find', 'findPage', 'album', 'artist', 'home', 'shelfMore', 'history', 'cue', 'like', 'unlike', 'dislike', 'thumb', 'coming', 'jump', 'addToPlaylist', 'song', 'page']);
   function ytmWindow() {
     if (ytm && !ytm.isDestroyed()) return ytm;
     const ses = session.fromPartition('persist:ytm');
@@ -1556,13 +1667,34 @@ app.whenReady().then(async () => {
     spw.webContents.setAudioMuted(true);
     // a plain desktop Chrome: Spotify gives anything else its smaller mobile player
     spw.webContents.setUserAgent(CHROME_UA);
+    // (and the same in its other headers, or Google's sign-in refuses it: Electron calls itself only
+    // "Chromium" in these. This window's requests alone: the rest of the app shares its session)
+    spw.webContents.session.webRequest.onBeforeSendHeaders({ urls: ['https://*.spotify.com/*', 'https://*.google.com/*', 'https://*.facebook.com/*', 'https://*.apple.com/*'] }, (d, cb) => {
+      if (d.webContentsId !== wcId) return cb({});
+      const h = d.requestHeaders;
+      for (const k of Object.keys(h)) {
+        const l = k.toLowerCase();
+        if (l === 'user-agent') h[k] = CHROME_UA;
+        else if (l === 'sec-ch-ua') h[k] = CH_BRANDS(CHROME_MAJOR);
+        else if (l === 'sec-ch-ua-full-version-list') h[k] = CH_BRANDS(process.versions.chrome, '24.0.0.0');
+      }
+      cb({ requestHeaders: h });
+    });
     spw.on('close', e => {
       if (!quitting) {
-        e.preventDefault(); spw.hide();
+        e.preventDefault(); spw.hide(); spwRest();   // (the timer ran out while it was open)
         if (spwLoggingIn) { spwLoggingIn = false; if (win && !win.isDestroyed()) win.webContents.send('spw-event', 'login-cancel'); }
       }
     });
     spw.webContents.setWindowOpenHandler(({ url }) => { openLink(url); return { action: 'deny' }; });
+    // Google still said no: back to Soranix, which says what to do instead (spf.js)
+    const spwRefused = url => {
+      if (!spwLoggingIn || !/^https:\/\/accounts\.google\.com\/[^?#]*(?:rejected|disallowed)/i.test(String(url || ''))) return;
+      spwLoggingIn = false; spw.hide(); spwRest();
+      if (win && !win.isDestroyed()) win.webContents.send('spw-event', 'login-refused');
+    };
+    spw.webContents.on('did-navigate', (_e, url) => spwRefused(url));
+    spw.webContents.on('did-navigate-in-page', (_e, url) => spwRefused(url));
     const spwCheckLogin = async url => {
       if (!spwLoggingIn || !String(url || '').startsWith(SPW_URL)) return;
       if (!(await spwHasCookie())) return;
@@ -1641,8 +1773,6 @@ app.whenReady().then(async () => {
     throw new Error('unknown Spotify web call');
   });
 
-  // ---------------------------------------------------------------- SoundCloud (test)
-  // SoundCloud's own file (soundcloud-main.js); the Chrome identity below is also YouTube Music's
   // the way Chrome itself introduces itself: only the main version, the rest 0 (as Chrome has
   // done since 2023, and Aurora's Chromium does)
   const CHROME_MAJOR = process.versions.chrome.split('.')[0];
@@ -1653,8 +1783,6 @@ app.whenReady().then(async () => {
   // YouTube's player check failed on that, and it stopped signed-out songs after about 43 s.
   const CHROME_OS = { darwin: 'Macintosh; Intel Mac OS X 10_15_7', win32: 'Windows NT 10.0; Win64; x64' }[process.platform] || (process.arch === 'arm64' ? 'X11; Linux aarch64' : 'X11; Linux x86_64');
   const CHROME_UA = `Mozilla/5.0 (${CHROME_OS}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_MAJOR}.0.0.0 Safari/537.36`;
-  const SC = require('./soundcloud-main').register({ ipcMain, app, BrowserWindow, session, shell, getWin: () => win, openLink, ICON, ROOT,
-    isQuitting: () => quitting, CHROME_UA, CHROME_MAJOR, CH_BRANDS, language: () => APP_LANGUAGE });
   // ---- Local music player: only serves folders / files the user explicitly picked or dropped,
   // by numbered ID (never arbitrary paths from the page), with HTTP Range seeking + folder watcher.
   const LF_FILE = path.join(app.getPath('userData'), 'local-music.json');
@@ -1683,60 +1811,42 @@ app.whenReady().then(async () => {
     } catch {}
     return IS_PORTABLE ? path.join(app.getPath('userData'), 'Downloads') : path.join(app.getPath('music'), 'Soranix Downloads');
   };
-  const lfWalkDir = (dir, out) => {
-    let entries;
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    for (const e of entries) {
-      if (e.name.startsWith('.')) continue;
-      const full = path.join(dir, e.name);
-      if (e.isDirectory()) lfWalkDir(full, out);
-      else if (e.isFile()) {
-        const ext = path.extname(e.name).toLowerCase();
-        if (PLAYABLE_EXT.has(ext) || UNSUPPORTED_EXT.has(ext)) out.push(full);
-      }
-    }
-  };
   const lfPublicRow = (fp, c) => ({
     id: String(c.id), path: fp, dir: path.dirname(fp), file: path.basename(fp),
     title: c.title || path.basename(fp, path.extname(fp)), artist: c.artist || '', album: c.album || '',
     track: c.track || 0, year: c.year || 0, dur: c.dur || 0, kbps: c.kbps || 0, khz: c.khz || 0,
     fmt: c.fmt || '', playable: !!c.playable, hasCover: !!c.hasCover, hasLyrics: !!c.hasLyrics,
   });
-  const lfScanAll = (force = false) => {
-    const found = new Set();
-    for (const f of LF.folders) lfWalkDir(f, { push: p => found.add(lfNorm(p)) });
-    for (const f of LF.files) {
-      try {
-        const st = fs.statSync(f);
-        if (st.isFile()) {
-          const ext = path.extname(f).toLowerCase();
-          if (PLAYABLE_EXT.has(ext) || UNSUPPORTED_EXT.has(ext)) found.add(lfNorm(f));
-        }
-      } catch {}
-    }
+  /* Every song of your folders and files. They're read in a worker thread (local-scan.js), so the
+     windows and the music go on meanwhile; one reading at a time, the next starts when it's done. */
+  const lfTitles = new Intl.Collator(undefined, { sensitivity: 'base' });
+  let lfScanning = Promise.resolve();
+  const lfScanAll = (force = false) => (lfScanning = lfScanning.catch(() => {}).then(() => lfScanNow(force)));
+  // your folders or files changed: saved first, since Soranix may be closed before a long reading ends,
+  // and watched from now on, so a song put in a new folder during its first reading is noticed
+  const lfChanged = () => { lfSaveCfg(); lfWatchSync(); return lfScanAll(false); };
+  const lfScanNow = async force => {
+    const known = {};
+    for (const [fp, c] of Object.entries(LF.cache)) if (c) known[fp] = stamp(c);
+    const found = await scanInBackground({ folders: LF.folders, files: LF.files, known, force },
+      (n, all) => { if (win && !win.isDestroyed()) win.webContents.send('lf-event', { type: 'reading', n, all }); });
+    // (a folder may have been removed meanwhile: its songs are left out)
+    const dirs = LF.folders.map(d => (d.endsWith(path.sep) ? d : d + path.sep)), files = new Set(LF.files);
+    const cache = {}, tracks = [];
     LF.byId.clear();
-    const tracks = [];
-    for (const fp of found) {
-      let st;
-      try { st = fs.statSync(fp); } catch { continue; }
-      let c = LF.cache[fp];
-      if (force || !c || c.mtimeMs !== st.mtimeMs || c.size !== st.size) {
-        try {
-          const prevId = c?.id || LF.nextId++;
-          const meta = readTags(fp, false);
-          c = { id: prevId, ...meta };
-          delete c.cover; delete c.lyrics;
-          LF.cache[fp] = c;
-        } catch { continue; }
-      }
+    for (const [fp, read] of found) {
+      if (!files.has(fp) && !dirs.some(d => fp.startsWith(d))) continue;
+      const old = LF.cache[fp], c = read ? { ...read, id: old?.id } : old;
+      if (!c) continue;
       if (!c.id) c.id = LF.nextId++;
       if (c.id >= LF.nextId) LF.nextId = c.id + 1;
+      cache[fp] = c;   // (files that are gone aren't kept)
       LF.byId.set(String(c.id), fp);
-      tracks.push(lfPublicRow(fp, c));
+      // (single: added by itself, not with a folder, so it can be taken out by itself)
+      tracks.push({ ...lfPublicRow(fp, c), single: !dirs.some(d => fp.startsWith(d)) });
     }
-    // Prune deleted files from cache
-    for (const k of Object.keys(LF.cache)) if (!found.has(k)) delete LF.cache[k];
-    tracks.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));
+    LF.cache = cache;
+    tracks.sort((a, b) => lfTitles.compare(a.title, b.title));
     lfSaveCfg();
     return tracks;
   };
@@ -1748,8 +1858,8 @@ app.whenReady().then(async () => {
       try {
         const w = fs.watch(dir, { recursive: !IS_LINUX }, () => {
           clearTimeout(LF.watchTimer);
-          LF.watchTimer = setTimeout(() => {
-            const tracks = lfScanAll(false);
+          LF.watchTimer = setTimeout(async () => {
+            const tracks = await lfScanAll(false);
             if (win && !win.isDestroyed()) win.webContents.send('lf-event', { type: 'changed', folders: LF.folders, tracks });
           }, 1500);
         });
@@ -1768,6 +1878,8 @@ app.whenReady().then(async () => {
   let lfStarted = false;
   const lfStart = () => { if (lfStarted) return; lfStarted = true; lfWatchSync(); };
 
+  // (a file that can't be opened ends its request, and a request the player drops closes its file)
+  const lfSend = (res, file, part) => pipeline(fs.createReadStream(file, part), res, () => {});
   lfServe = (req, res, rel) => {
     const m = /^(lf|lf-art)\/(\d+)$/.exec(rel);
     if (!m) return false;
@@ -1784,7 +1896,7 @@ app.whenReady().then(async () => {
         if (meta.folderCover) {
           const ext = path.extname(meta.folderCover).toLowerCase();
           res.writeHead(200, { 'Content-Type': ext === '.png' ? 'image/png' : 'image/jpeg', 'Cache-Control': 'max-age=3600' });
-          fs.createReadStream(meta.folderCover).pipe(res);
+          lfSend(res, meta.folderCover);
           return true;
         }
       } catch {}
@@ -1799,18 +1911,20 @@ app.whenReady().then(async () => {
       if (!r) { res.writeHead(416, { 'Content-Range': `bytes */${total}` }); res.end(); return true; }
       const [start, end] = r;
       res.writeHead(206, { 'Content-Range': `bytes ${start}-${end}/${total}`, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, 'Content-Type': mime, 'Cache-Control': 'no-store' });
-      fs.createReadStream(fp, { start, end }).pipe(res);
+      lfSend(res, fp, { start, end });
     } else {
       res.writeHead(200, { 'Content-Length': total, 'Accept-Ranges': 'bytes', 'Content-Type': mime, 'Cache-Control': 'no-store' });
-      fs.createReadStream(fp).pipe(res);
+      lfSend(res, fp);
     }
     return true;
   };
 
   ipcMain.handle('lf', async (_e, fn, arg) => {
     lfStart();
-    if (fn === 'list') return { folders: LF.folders, tracks: lfScanAll(false), dlFolder: lfDlFolder() };
-    if (fn === 'rescan') return { folders: LF.folders, tracks: lfScanAll(true), dlFolder: lfDlFolder() };
+    if (fn === 'list' || fn === 'rescan') {
+      const tracks = await lfScanAll(fn === 'rescan');
+      return { folders: LF.folders, tracks, dlFolder: lfDlFolder() };   // (the folders as they are now, after the reading)
+    }
     if (fn === 'pick-files') {
       const r = await dialog.showOpenDialog(win, {
         title: nativeText('Open music files'), properties: ['openFile', 'multiSelections'],
@@ -1819,7 +1933,7 @@ app.whenReady().then(async () => {
       if (r.canceled || !r.filePaths.length) return null;
       const added = [];
       for (const p of r.filePaths) { const n = lfNorm(p); if (!LF.files.includes(n)) LF.files.push(n); added.push(n); }
-      const tracks = lfScanAll(false);
+      const tracks = await lfChanged();
       return { folders: LF.folders, tracks, added: tracks.filter(t => added.includes(t.path)), dlFolder: lfDlFolder() };
     }
     if (fn === 'pick-folder') {
@@ -1827,25 +1941,25 @@ app.whenReady().then(async () => {
       if (r.canceled || !r.filePaths.length) return null;
       const picked = [];
       for (const p of r.filePaths) { const n = lfNorm(p); if (!LF.folders.includes(n)) LF.folders.push(n); picked.push(n); }
-      const tracks = lfScanAll(false); lfWatchSync();
+      const tracks = await lfChanged();
       return { folders: LF.folders, tracks, picked, dlFolder: lfDlFolder() };
     }
     if (fn === 'add-dl-folder') {
       const dir = lfDlFolder();
       try { fs.mkdirSync(dir, { recursive: true }); } catch {}
       if (!LF.folders.includes(dir)) LF.folders.push(dir);
-      const tracks = lfScanAll(false); lfWatchSync();
+      const tracks = await lfChanged();
       return { folders: LF.folders, tracks, dlFolder: dir };
     }
     if (fn === 'add-paths') {
-      const addedPaths = new Set();
+      const addedPaths = new Set(), addedDirs = [];
       for (const raw of (Array.isArray(arg) ? arg : [])) {
         if (!raw) continue;
         const n = lfNorm(raw);
         let st; try { st = fs.statSync(n); } catch { continue; }
         if (st.isDirectory()) {
           if (!LF.folders.includes(n)) LF.folders.push(n);
-          lfWalkDir(n, { push: p => addedPaths.add(lfNorm(p)) });
+          addedDirs.push(n.endsWith(path.sep) ? n : n + path.sep);
         } else if (st.isFile()) {
           const ext = path.extname(n).toLowerCase();
           if (PLAYABLE_EXT.has(ext) || UNSUPPORTED_EXT.has(ext)) {
@@ -1854,15 +1968,22 @@ app.whenReady().then(async () => {
           }
         }
       }
-      if (!addedPaths.size) return null;
-      const tracks = lfScanAll(false); lfWatchSync();
-      return { folders: LF.folders, tracks, added: tracks.filter(t => addedPaths.has(t.path)), dlFolder: lfDlFolder() };
+      if (!addedPaths.size && !addedDirs.length) return null;
+      const tracks = await lfChanged();
+      const added = tracks.filter(t => addedPaths.has(t.path) || addedDirs.some(d => t.path.startsWith(d)));
+      return added.length ? { folders: LF.folders, tracks, added, dlFolder: lfDlFolder() } : null;
     }
     if (fn === 'remove-folder') {
       const n = lfNorm(arg);
       LF.folders = LF.folders.filter(f => f !== n);
-      const tracks = lfScanAll(false); lfWatchSync();
+      const tracks = await lfChanged();
       return { folders: LF.folders, tracks, dlFolder: lfDlFolder() };
+    }
+    // songs added one by one: out of My music (the files themselves stay)
+    if (fn === 'remove-files') {
+      const out = new Set((Array.isArray(arg) ? arg : []).map(id => LF.byId.get(String(id))).filter(Boolean));
+      LF.files = LF.files.filter(f => !out.has(f));
+      return { folders: LF.folders, tracks: await lfChanged(), dlFolder: lfDlFolder() };
     }
     if (fn === 'show-in-folder') {
       const fp = LF.byId.get(String(arg || ''));
@@ -1991,8 +2112,9 @@ app.whenReady().then(async () => {
     throw new Error(j.message || 'LRCLIB answered ' + r.status);
   });
   // Download songs as audio files (yt-dlp + ffmpeg, fetched on first use): see downloads.js
-  require('./downloads.js')({ ipcMain, app, shell, getWin: () => win, scLogin: () => SC.loginForDownloads() });
+  require('./downloads.js')({ ipcMain, app, shell, getWin: () => win });
   // the link Soranix was started with (asked for once, when the player is ready)
+  ipcMain.handle('start-files', () => { const f = startFiles; startFiles = null; filesAsked = true; return f; });
   ipcMain.handle('start-link', () => { const l = startLink; startLink = ''; return l; });
   // Settings > Links > Play copied links: a new music link copied in another app (Discord,
   // Telegram, a browser...) shows a Windows notification, and clicking it plays the link.
@@ -2048,6 +2170,8 @@ app.whenReady().then(async () => {
     page: () => (win && !win.isDestroyed() ? win.webContents : null),
     copy: text => require('electron').clipboard.writeText(text),
   });
+  // your own servers' certificates (Navidrome, Jellyfin): their own file
+  require('./server-trust').start(app, require('electron'));
   // Navidrome / Subsonic server: its own file
   require('./navidrome-main').register(ipcMain, app);
   // Yandex Music: its own file
@@ -2062,16 +2186,11 @@ app.whenReady().then(async () => {
   require('./pandora-main').register(ipcMain, app, { onStream: allowRadioSound });   // (its songs: the equalizer's sound too)
   // TuneIn radio: its own file
   require('./tunein-main').register(ipcMain, app, { onStream: allowRadioSound });   // (its stations: the equalizer's sound too)
-
-  // ---- Sign in to SoundCloud, built like Aurora: ONE SoundCloud browser (the persist:sc session)
-  // for everything: the sign-in page, SoundCloud's check and the hidden pages that send changes
-  // share the same saved profile, so your login and any check you pass stay with the pages that
-  // use them (nothing is copied between browsers). You sign in on SoundCloud's own page
-  // yourself; when SoundCloud gives the page your login, Soranix checks it and hides the window.
-  // The old separate sign-in browser (persist:sc-login) and its saved data are removed.
-  // (the bookmark sign-in of a test build registered soranix:// links: that's undone)
-  try { app.removeAsDefaultProtocolClient('soranix', process.execPath, app.isPackaged ? [] : [ROOT]); } catch {}
+  // SoundCloud (its official API): its own file. (old test builds' sign-in browsers and their data go)
+  scBack = require('./soundcloud-main').register(ipcMain, app, { shell, safeStorage, root: ROOT, lang: APP_LANGUAGE || 'en',
+    tell: m => { if (win && !win.isDestroyed()) win.webContents.send('ytm-event', m); } });
   for (const old of ['sc-login', 'sc-signin']) try { fs.rmSync(path.join(app.getPath('userData'), 'Partitions', old), { recursive: true, force: true }); } catch {}
+
   // ---------------------------------------------------------------- Discord activity
   // "Listening to YouTube Music / SoundCloud / Spotify" on your Discord profile: Soranix talks to
   // the Discord app on this PC the way games do (its local connection, nothing over the internet
@@ -2259,7 +2378,7 @@ app.whenReady().then(async () => {
       say({ state: 'installing', version: u.version });
       if (PORTED) {
         await PORTED.install(file);
-        app.relaunch({ execPath: APP_EXE, args: process.argv.slice(1).filter(a => a !== '--gpu-checked') });
+        startAgain(process.argv.slice(1).filter(a => a !== '--gpu-checked'));
         return quitApp();
       }
       // after Soranix has closed: install quietly (progress bar only), then start the new version
@@ -2301,7 +2420,9 @@ app.whenReady().then(async () => {
       if (width < 1 || height < 1) return;
       const img = await win.webContents.capturePage({ x, y, width, height });
       if (img.isEmpty()) return;
-      const url = img.toDataURL(), css = `margin:${y - py}px 0 0 ${x - px}px;width:${width}px;height:${height}px`;
+      // (on a monitor with another scale than the layer's, the picture's window has other pixels than the page)
+      const k = layerAt ? layerAt.scale / screen.getDisplayMatching(host.getBounds()).scaleFactor : 1;
+      const url = img.toDataURL(), css = `margin:${(y - py) * k}px 0 0 ${(x - px) * k}px;width:${width * k}px;height:${height * k}px`;
       if (url + css === lastShot) return;
       lastShot = url + css;
       await host.webContents.executeJavaScript(`{const i=document.getElementById('i');i.style.cssText=${JSON.stringify(css)};i.src=${JSON.stringify(url)}}`);
@@ -2309,10 +2430,11 @@ app.whenReady().then(async () => {
     } catch {} finally { snapping = false; }
   };
   ipcMain.on('player-rect', (_e, r) => {
-    if (!r || !host || host.isDestroyed()) return;
+    if (NO_HOST || !r || !host || host.isDestroyed()) return;
     player = r;
     const ob = win.getBounds();
-    const b = { x: Math.round(ob.x + r.x), y: Math.round(ob.y + r.y), width: Math.max(1, Math.round(r.w)), height: Math.max(1, Math.round(r.h)) };
+    const b = layerAt ? screen.screenToDipRect(null, LAYOUT.pageRectToScreen(r, layerAt))
+      : { x: Math.round(ob.x + r.x), y: Math.round(ob.y + r.y), width: Math.max(1, Math.round(r.w)), height: Math.max(1, Math.round(r.h)) };
     // (not while either is minimized: Windows parks a minimized window at -32000,-32000, and
     //  copying that would leave the taskbar window off every screen, stuck there)
     if (!host.isMinimized() && !win.isMinimized() && ob.x > -30000 && ob.y > -30000) host.setBounds(b);
@@ -2326,11 +2448,16 @@ app.whenReady().then(async () => {
 
   const fit = () => {
     if (!win || win.isDestroyed()) return;
-    layerDisplay = null;   // (displays changed: the layer's display is picked again)
-    const sp = span();
-    win.setBounds(sp.bounds);
+    // (Mac, one display: it stays on the display it's on while that one is there: see span)
+    let ds;
+    if (ONE_WINDOW) ds = span().displays;
+    else if (IS_WIN) {
+      // (minimized: it has no place to measure, so it's done when it comes back)
+      if (!layerTake(LAYOUT.placeLayer(screen, win))) { layerLate = true; return; }
+      layerLate = false; ds = pageDisplays;
+    } else { const sp = span(); win.setBounds(sp.bounds); ds = sp.displays; }
     if (shapeKey) setShape(shapeRects, true);
-    win.webContents.send('displays', sp.displays);
+    win.webContents.send('displays', ds);
   };
   let fitTimer = 0;
   const fitSoon = () => {
@@ -2341,7 +2468,19 @@ app.whenReady().then(async () => {
   screen.on('display-metrics-changed', fitSoon);
   screen.on('display-added', fitSoon);
   screen.on('display-removed', fitSoon);
-  ipcMain.handle('get-displays', () => span().displays);
+  if (WIN_LAYER) {
+    // Windows gave the layer another scale or place later on: only the page is told (the layer
+    // isn't moved again: never a tug of war with Windows)
+    let checkTimer = 0;
+    const check = () => {
+      if (!win || win.isDestroyed()) return;
+      if (layerLate) return fit();
+      const before = JSON.stringify(pageDisplays);
+      if (layerTake(LAYOUT.readLayer(screen, win)) && JSON.stringify(pageDisplays) !== before) { layerDisplay = null; if (shapeKey) setShape(shapeRects, true); win.webContents.send('displays', pageDisplays); }
+    };
+    for (const ev of ['resize', 'move', 'restore', 'show']) win.on(ev, () => { clearTimeout(checkTimer); checkTimer = setTimeout(check, 200); });
+  }
+  ipcMain.handle('get-displays', () => pageDisplays || span().displays);
   win.webContents.on('did-finish-load', fit);
 
   // sound (Chromium's audio service) and Spotify's decryption (the Widevine CDM) get an

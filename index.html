@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- the desktop app draws its windows on a see-through layer: say so before the first paint, or the
      whole screen area flashes the browser background for a moment while the page (re)loads -->
-<script>if (window.desktop) document.documentElement.classList.add('desktop');</script>
+<script>if (window.desktop) document.documentElement.classList.add('desktop', ...(window.desktop.oneWindow ? ['onewin'] : []));</script>
 <link rel="stylesheet" href="style.css">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="64x64" href="icons/icon-64.png">
@@ -113,7 +113,7 @@
         <span class="tbtn" data-act="close" title="Close">&times;</span>
       </div>
       <div class="body upn-body">
-        <canvas id="vz-cv" title="Click: next look. Right-click: pick a look"></canvas>
+        <div class="vz-box"><canvas id="vz-cv" title="Click: next look. Right-click: pick a look"></canvas></div>
         <div class="upn-foot">
           <span class="pb" id="vz-prev" title="Previous look" data-px>PREV</span>
           <span class="pb" id="vz-next" title="Next look" data-px>NEXT</span>
@@ -195,8 +195,37 @@
         <button class="btn sm" id="mx-del">Delete</button>
         <button class="btn sm" id="mx-imp" title="Make a list from a playlist file (CSV from TuneMyMusic, Exportify and the like): each song is found on YouTube Music">Import...</button>
         <button class="btn sm" id="mx-dl" title="Save this list's songs as audio files (M4A or MP3) on this PC">Download...</button>
-        <button class="btn sm" id="mx-sclink" title="Download from a SoundCloud link: a song, playlist, album, someone's tracks or likes">SoundCloud link...</button>
         <span class="mx-note">Spotify green, YouTube Music red, SoundCloud orange, Local blue. Drag songs here from the library.</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ SETTINGS (settings-win.js) ============ -->
+  <div class="win lib setwin hidden" id="w-set" data-win="set">
+    <div class="title">
+      <span class="ridge"></span><span class="tname" data-txt="SORANIX SETTINGS">SORANIX SETTINGS</span><span class="ridge"></span>
+      <span class="tbtn" data-act="close" title="Close">&times;</span>
+    </div>
+    <div class="body mx-body">
+      <div class="set-top"><input id="set-q" placeholder="Find a setting" spellcheck="false" autocomplete="off"></div>
+      <div class="mx-main">
+        <div class="mx-lists" id="set-nav" role="tablist"></div>
+        <div class="mx-songs" id="set-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ GUIDE (guide.js) ============ -->
+  <div class="win lib setwin hidden" id="w-gd" data-win="gd">
+    <div class="title">
+      <span class="ridge"></span><span class="tname" data-txt="SORANIX GUIDE">SORANIX GUIDE</span><span class="ridge"></span>
+      <span class="tbtn" data-act="close" title="Close">&times;</span>
+    </div>
+    <div class="body mx-body">
+      <div class="set-top"><input id="gd-q" placeholder="What do you want to do? Try: skin, lyrics, download" spellcheck="false" autocomplete="off"></div>
+      <div class="mx-main">
+        <div class="mx-lists" id="gd-nav" role="tablist"></div>
+        <div class="mx-songs" id="gd-list"></div>
       </div>
     </div>
   </div>
@@ -254,7 +283,7 @@
             <button class="btn" id="lib-enq">Enqueue</button>
             <button class="btn" id="lib-more">More</button>
             <button class="btn" id="lib-newmix" title="A fresh mix (2 Spotify requests)" style="display:none">New mix</button>
-            <button class="btn" id="lib-sort" title="The order of your stations here and in the sidebar" style="display:none">Sort</button>
+            <button class="btn" id="lib-sort" title="Sort this list by title, artist, album, time..." style="display:none">Sort</button>
             <span class="libstatus" id="libstatus"></span>
           </div>
         </div>
@@ -275,10 +304,9 @@
         <span class="npbtn" id="np-video" title="Show the music video instead of the cover (YouTube Music)"><i></i>Video</span>
         <span class="npbtn" id="np-chat" title="Show / hide song comments"><i></i>Comments</span>
         <span class="np-dl" id="np-dl" title="Download this song as an audio file (M4A or MP3)">&#x2913;</span>
-        <span class="lcdtag" id="lyr-mode"></span>
       </div>
       <div class="np-art" id="np-art"><img id="np-img" alt=""><img id="np-vid" alt=""></div>
-      <div class="np-info"><div class="np-title" id="np-title">Nothing playing</div><div class="np-artist" id="np-artist"></div></div>
+      <div class="np-info"><div class="np-title" id="np-title">Nothing playing</div><div class="np-sub"><div class="np-artist" id="np-artist"></div><span class="lcdtag" id="lyr-mode"></span><span class="np-dl np-th" id="np-up" title="Thumbs up"><svg viewBox="0 0 11 11" shape-rendering="crispEdges" aria-hidden="true"><path d="M0 5h2v5H0zM3 5h1V4h1V2h1V0h2v3h3v5h-1v2H3z"/></svg></span><span class="np-dl np-th" id="np-down" title="Thumbs down"><svg viewBox="0 0 11 11" shape-rendering="crispEdges" aria-hidden="true"><path d="M0 1h2v5H0zM3 1h7v2h1v5H8v3H6V9H5V7H4V6H3z"/></svg></span></div><a class="np-sc" id="np-sc" target="_blank" rel="noopener" title="Open this song's page on SoundCloud" hidden></a></div>
       <div class="lyr-text" id="lyr-text"><div class="lyr-msg">Play a song and its lyrics show up here.</div></div>
       <div class="lyr-foot">
         <button class="btn sm" id="lyr-early" title="Lyrics come too early: show them 0.1s later">&#9664;</button>
@@ -355,6 +383,7 @@
 </div>
 <script src="i18n.js"></script>
 <script src="search-commands.js"></script>
+<script src="display-layout.js"></script>
 <script src="ytm.js"></script>
 <script src="navidrome.js"></script>
 <script src="yandex.js"></script>
@@ -365,12 +394,18 @@
 <script src="tunein.js"></script>
 <script src="services.js"></script>
 <script src="remote.js"></script>
+<script src="skin-windows.js"></script>
 <script src="skin.js"></script>
 <script src="versions.js"></script>
+<script src="viz-more.js"></script>
+<script src="list-sort.js"></script>
 <script src="app.js"></script>
 <script src="spf.js"></script>
 <script src="local.js"></script>
 <script src="chat.js"></script>
+<script src="text-fonts.js"></script>
+<script src="settings-win.js"></script>
+<script src="guide.js"></script>
 <script src="import-dl.js"></script>
 <script src="api.js"></script>
 </body>
