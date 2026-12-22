@@ -1,6 +1,6 @@
 # Soranix
 
-**A classic-style desktop music player for Spotify (Premium or free), YouTube Music, SoundCloud, Pandora (USA), live internet radio, TuneIn stations and podcasts, your own Plex or Navidrome server and your own music files. For Windows, and for Mac and Linux (test builds).**
+**A classic-style desktop music player for Spotify (Premium or free), YouTube Music, SoundCloud, Pandora (USA), live internet radio, TuneIn stations and podcasts, your own Plex, Jellyfin or Navidrome server and your own music files. For Windows, and for Mac and Linux (test builds).**
 Skinned, dockable windows, a real playlist editor, MilkDrop-style visuals, synced lyrics, song comments in IRC style, playlists that mix songs from every service, downloads, Favorites across services, five languages (English, Swedish, Bahasa Melayu, Brazilian Portuguese and Russian), a Discord "Listening to" activity, Last.fm scrobbling, and a design built around one goal: use as few Spotify requests as possible, so you don't hit Spotify's cooldowns.
 
 **[Join the Soranix Discord](https://discord.gg/NGJ5wzVEd5)** for help, ideas and news.
@@ -37,6 +37,8 @@ Pick a service when Soranix starts, or switch with the logo on the player. Each 
 
 ![Soranix in Navidrome mode: the same windows in violet, with the starred songs of a Navidrome server in the library, and Now Playing with the cover and synced lyrics](docs/screenshots/navidrome.png)
 
+**Jellyfin** (blue, new): the music on your own Jellyfin server.
+
 **Plex** (orange and black): the music on your own Plex Media Server.
 
 ![Soranix in Plex mode: the same windows in gold, with Discover showing album covers from a Plex server, and Now Playing with the cover and synced lyrics](docs/screenshots/plex.png)
@@ -61,7 +63,7 @@ Pick a service when Soranix starts, or switch with the logo on the player. Each 
 
 <sub>The Spotify, Local player, Navidrome, Plex, Pandora, mixed playlist, skin and Swedish pictures show made-up demo songs.</sub>
 
-> Unofficial, fan-made project. Not made, endorsed or supported by Spotify, YouTube, SoundCloud, Plex, Pandora, Navidrome, Radio Browser, TuneIn, Discord or Last.fm. "Spotify" is a trademark of Spotify AB; "YouTube Music" is a trademark of Google LLC; "SoundCloud" is a trademark of SoundCloud Global Limited & Co. KG; "Pandora" is a trademark of Pandora Media, LLC; "Discord" is a trademark of Discord Inc.; "Last.fm" is a trademark of Last.fm Ltd.
+> Unofficial, fan-made project. Not made, endorsed or supported by Spotify, YouTube, SoundCloud, Plex, Jellyfin, Pandora, Navidrome, Radio Browser, TuneIn, Discord or Last.fm. "Spotify" is a trademark of Spotify AB; "YouTube Music" is a trademark of Google LLC; "SoundCloud" is a trademark of SoundCloud Global Limited & Co. KG; "Pandora" is a trademark of Pandora Media, LLC; "Discord" is a trademark of Discord Inc.; "Last.fm" is a trademark of Last.fm Ltd.
 
 ## Download
 
@@ -108,7 +110,7 @@ Download the `.msi` and run it.
 
 ### Portable mode
 
-Put an empty file called `portable.txt` next to `Soranix.exe` (on a Mac next to `Soranix.app`, on Linux next to the AppImage). Soranix then keeps its logins, settings, downloads and temporary files in a `data` folder there, for a USB drive for example. It starts with fresh settings, and opening with Windows and Spotify links are left out. You still see when there's an update, but you replace the files yourself (keep `data` and `portable.txt`). Windows and macOS lock saved logins to one computer and account, so you sign in again on another one. From source: `node build.js --portable` (add `--skip-vmp` without a castLabs account; Spotify Premium doesn't play then).
+On Windows, unpack `Soranix-<version>-portable.zip` from [Releases](https://github.com/mixooo/Soranix/releases) and start `Soranix.exe` in it (in releases after 1.0.349). Or make any copy portable: put an empty file called `portable.txt` next to `Soranix.exe` (on a Mac next to `Soranix.app`, on Linux next to the AppImage). Soranix then keeps its logins, settings, downloads and temporary files in a `data` folder there, for a USB drive for example. It starts with fresh settings, and opening with Windows and Spotify links are left out. You still see when there's an update, but you replace the files yourself (keep `data` and `portable.txt`). Windows and macOS lock saved logins to one computer and account, so you sign in again on another one. From source: `node build.js --portable` (add `--skip-vmp` without a castLabs account; Spotify Premium doesn't play then).
 
 ### Local API
 
@@ -183,6 +185,8 @@ Spotify Premium mode needs **Spotify Premium** (Spotify's rule for playback in t
 **Navidrome:** pick **Navidrome**, then enter your server's address, your user name and password. Works with any Subsonic / OpenSubsonic server. The password is never saved: Soranix keeps only a login token, encrypted on your PC.
 
 **Plex:** pick **Plex**, then **Sign in with Plex.tv** in the library. Plex's own page opens in your browser, and Soranix finds your server by itself. You need a Plex Media Server with a Music library. If it isn't found, use **Connect with Server URL & Token** instead.
+
+**Jellyfin (new):** pick **Jellyfin**, then **Connect to your server** in the library: the address you open Jellyfin with, your user name and password. You need Jellyfin 10.9 or newer. The password is never saved: Soranix keeps only a login token, encrypted on your PC.
 
 **Pandora (test, USA only):** pick **Pandora** with the logo, then **Sign in to Pandora** in the library (your Pandora e-mail and password; free or paid accounts). Pandora is radio: your stations are listed as playlists, **Shuffle (all stations)** plays them all mixed, and **Search** starts a new station from an artist, song or genre (Pandora can't play one song you pick). A station plays on and on: Soranix asks Pandora for the next few songs whenever the list runs low. Right-click a song for **Thumbs up**, **Thumbs down** (it's skipped if it's playing) or **I'm tired of this song**. Pandora asks for your password again every few hours, so Soranix keeps it, locked with the system keyring (Windows' own protection, the Mac Keychain); where there's no keyring nothing is kept and you sign in each time. Pandora only plays from the USA.
 
@@ -430,7 +434,7 @@ powershell -ExecutionPolicy Bypass -File installer\build-msi.ps1   # dist\Sorani
 - `npm start` runs the app straight from the source folder.
 - `node build.js --portable` builds a [portable](#portable-mode) copy; `--skip-vmp` skips the signing.
 - `powershell -ExecutionPolicy Bypass -File publish.ps1 -NotesFile notes.md` publishes a release in one step. It raises the version, builds the exe and MSI, writes the MSI's `.sha256` fingerprint, pushes, and creates the GitHub release that installed copies update from.
-- **Build Windows MSI** (Actions > Run workflow) builds the exe, the MSI and its `.sha256`. Tick **release** to also publish them as the GitHub release of the version in `package.json` (a new version, signed, from `main`; the notes come from `notes.md` if it names that version). Without the EVS secrets (see Mac and Linux below) the build isn't signed, so Spotify won't play in it.
+- **Build Windows MSI** (Actions > Run workflow) builds the exe, the MSI and the portable zip, each with its `.sha256`. Tick **release** to also publish them as the GitHub release of the version in `package.json` (a new version, signed, from `main`; the notes come from `notes.md` if it names that version). Without the EVS secrets (see Mac and Linux below) the build isn't signed, so Spotify won't play in it.
 - Set `SORANIX_DEBUG=1` to open remote debugging on port 9229.
 
 **Mac and Linux:** GitHub Actions builds them (Actions > **Build Mac & Linux** > Run workflow). Tick **Also publish a GitHub Release** to add the `.deb` and AppImage files (and the `.dmg` files, if you also tick **Build for Mac too**) to this version's release. For Spotify to play on Mac, add the castLabs EVS account as the repository secrets `EVS_ACCOUNT_NAME` and `EVS_PASSWD`. On a Mac or Linux machine you can also build locally:

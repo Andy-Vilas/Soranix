@@ -102,6 +102,17 @@ jobs:
       - name: Test (start Soranix.exe)
         run: node scripts/smoke-test.js windows-exe release\Soranix\Soranix.exe --gpu-checked
 
+      # the portable zip too: unpacked and started, it must keep its settings in its own "data" folder
+      - name: Test (start the portable copy)
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          $dir = "$env:RUNNER_TEMP\portable-test"
+          Expand-Archive "dist\Soranix-$version-portable.zip" -DestinationPath $dir
+          node scripts/smoke-test.js windows-portable "$dir\Soranix\Soranix.exe" --gpu-checked
+          if ($LASTEXITCODE) { exit 1 }
+          if (-not (Test-Path "$dir\Soranix\data\Local Storage")) { Write-Host '::error::the portable copy kept its settings somewhere else'; exit 1 }
+
       - uses: actions/upload-artifact@v7
         with:
           name: Soranix-Windows${{ env.SORANIX_UNSIGNED == '1' && '-unsigned' || '' }}
