@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path');
 // (SORANIX_WWW: somewhere else, for the tests: test/www.test.js)
 const ROOT = path.join(__dirname, '..'), OUT = process.env.SORANIX_WWW || path.join(__dirname, 'android', 'app', 'src', 'main', 'assets', 'public');
 const FILES = ['ytm-bridge.js', 'soundcloud-main.js', 'navidrome-main.js', 'plex-main.js', 'radio-main.js', 'tunein-main.js', 'eq-frame.js', 'pandora-core.js', 'index.html', 'i18n.js', 'app.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'plex.js', 'radio.js', 'tunein.js', 'search-commands.js', 'services.js', 'remote.js', 'api.js', 'pandora.js',
-  'import-dl.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json'];
+  'import-dl.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json', 'jellyfin.js', 'yandex.js'];
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 for (const f of FILES) fs.copyFileSync(path.join(ROOT, f), path.join(OUT, f));

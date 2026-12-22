@@ -39,6 +39,8 @@ Pick a service when Soranix starts, or switch with the logo on the player. Each 
 
 **Jellyfin** (blue, new): the music on your own Jellyfin server.
 
+**Yandex Music** (yellow, test): your Yandex Music account: My Wave, liked songs, artists, albums and playlists.
+
 **Plex** (orange and black): the music on your own Plex Media Server.
 
 ![Soranix in Plex mode: the same windows in gold, with Discover showing album covers from a Plex server, and Now Playing with the cover and synced lyrics](docs/screenshots/plex.png)
@@ -63,7 +65,7 @@ Pick a service when Soranix starts, or switch with the logo on the player. Each 
 
 <sub>The Spotify, Local player, Navidrome, Plex, Pandora, mixed playlist, skin and Swedish pictures show made-up demo songs.</sub>
 
-> Unofficial, fan-made project. Not made, endorsed or supported by Spotify, YouTube, SoundCloud, Plex, Jellyfin, Pandora, Navidrome, Radio Browser, TuneIn, Discord or Last.fm. "Spotify" is a trademark of Spotify AB; "YouTube Music" is a trademark of Google LLC; "SoundCloud" is a trademark of SoundCloud Global Limited & Co. KG; "Pandora" is a trademark of Pandora Media, LLC; "Discord" is a trademark of Discord Inc.; "Last.fm" is a trademark of Last.fm Ltd.
+> Unofficial, fan-made project. Not made, endorsed or supported by Spotify, YouTube, SoundCloud, Yandex, Plex, Jellyfin, Pandora, Navidrome, Radio Browser, TuneIn, Discord or Last.fm. "Spotify" is a trademark of Spotify AB; "YouTube Music" is a trademark of Google LLC; "SoundCloud" is a trademark of SoundCloud Global Limited & Co. KG; "Pandora" is a trademark of Pandora Media, LLC; "Discord" is a trademark of Discord Inc.; "Last.fm" is a trademark of Last.fm Ltd.
 
 ## Download
 
@@ -312,6 +314,11 @@ Spotify Premium mode needs **Spotify Premium** (Spotify's rule for playback in t
 - New and not tested much with real accounts yet: [tell us how it goes](https://discord.gg/NGJ5wzVEd5).
 - Thanks to **jasonkemm**.
 
+**Yandex Music (test)**
+- My Wave (with its mood, character and language settings), liked songs, favorite artists and albums, your playlists, search and lyrics. Like songs with the heart.
+- It uses a Yandex service that isn't officially documented, and Yandex Music only works in some countries.
+- Thanks to **Yodalus**.
+
 **Navidrome (your own server)**
 - Play the music on your own Navidrome (or any Subsonic / OpenSubsonic) server, with the skin in violet. Same windows and controls as the other services.
 - Search (songs, albums, artists), Discover (album lists, random songs), albums, artists, Starred songs / albums / artists, and your playlists: create, add, remove, reorder, rename, public / private, delete.
@@ -416,6 +423,7 @@ Saved copies take very little space (well under 1 MB for a typical library). Any
 - Spotify Free signs in on open.spotify.com in a hidden Soranix window, with Spotify's own sign-in page (Soranix never sees your password). Your library is read there, and each song is looked up on YouTube Music by its title and artist.
 - The Local player reads only the folders and files you pick, and makes no requests at all (lyrics fall back to LRCLIB only when a song has no `.lrc` or lyrics of its own).
 - Plex talks to your own server, and to plex.tv to sign you in and find it. Soranix never sees your password: only the server's address, your name and a login token are saved, encrypted with your system's own protection.
+- Yandex Music talks only to Yandex, through the same unofficial API other open-source Yandex Music players use, so Yandex may change it. You sign in on Yandex's own page; Soranix keeps the token it gives, encrypted on your PC where the system allows it, and sends it only to Yandex.
 - Pandora talks only to Pandora (tuner.pandora.com and its song links), through the same API Pandora's Android app uses, as open-source Pandora players like pianobar do. Your e-mail and password are kept only locked with the system keyring, and only sent to Pandora.
 - TuneIn mode asks TuneIn's servers for stations and podcasts (what you browse, search and play), then plays the station's own stream. Your favorites stay on your PC.
 - Radio asks Radio Browser's public servers for stations (what you search, and a station's ID when you play it), then plays the station's own stream. Your favorite stations stay on your PC.
@@ -499,7 +507,7 @@ Electron ([castLabs build with Widevine](https://github.com/castlabs/electron-re
 
 Built-in skins: Classic (the default) in four colors, Bento Classified by [Victhor](https://victhor.deviantart.com/) and Nucleo NLog. All rights stay with their authors; see [skins/CREDITS.txt](skins/CREDITS.txt).
 
-Thanks to everyone who sent pull requests, including **nowimhere3**, **brandonpierce**, **seegerd89**, **zubir2k**, **jasonkemm**, **ChrisNourse**, **guiserrao85**, **ktxed** and **yeager** (Swedish).
+Thanks to everyone who sent pull requests, including **nowimhere3**, **brandonpierce**, **seegerd89**, **zubir2k**, **jasonkemm**, **ChrisNourse**, **guiserrao85**, **ktxed**, **Yodalus** (Yandex Music) and **yeager** (Swedish).
 
 ## License
 
