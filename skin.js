@@ -111,6 +111,69 @@ function skinTabOn(col) {
   return { tabOnBg: bg, tabOnText: text };
 }
 
+/* A skin without gen.bmp (many have none) left every window but the player, Equalizer and playlist plain. Settings >
+   "Frame the other windows like the playlist" (on by default) makes their frame from the playlist's own (pledit.bmp), as
+   skin authors make gen.bmp from it: the playlist without its buttons and scrollbar. pledit.bmp's layout is fixed, so this
+   works for any skin:
+   - the title: the playlist's corners and its bar's stretch, 20 rows (the bar's 14, and the 6 below it with the top of the
+     line round the content). Under the bar, the stretch that continues the corner's line (the plain tile, or the title
+     piece: Technics draws the line grey in the tile, its own colour in the corner and the title piece)
+   - the sides: the playlist's (12 columns); the right one without the scrollbar's 8 columns (5..12), as Winamp5 Classified
+     and Bento draw their gen.bmp's
+   - the bottom: the playlist's bottom bar without its buttons (between its first 11 and last 20 columns, the stretch tile's
+     rows): the rows with the line under the content (0..3), one row of the band, and the rows from where the resize grip
+     starts (its corner's first row that changes from row 13; the scroll arrows above it go) to the bottom, the feet (the
+     last 4 rows, within 30 columns of each corner) included. Technics: 19 rows; a skin with a big grip, more */
+const skinGenFill = () => LS.get('skinGenFill', true);
+// where the grip starts and which stretch goes under the title, from the playlist's pixels (at(x, y) -> [r, g, b])
+function skinGenPlan(at) {
+  const near = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2])) <= 40;
+  let grip = 38;
+  for (let y = 14; y < 38 && grip === 38; y++) for (let x = 256; x < 276; x++) if (!near(at(x, 72 + y), at(x, 72 + 13))) { grip = y; break; }
+  const rows = [0, 1, 2, 3, 4]; for (let y = grip; y < 38; y++) rows.push(y);
+  const off = x0 => { let d = 0; for (let y = 14; y < 20; y++) { const a = at(24, y), b = at(x0, y); d += Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]); } return d; };
+  return { grip, rows, titleUnder: off(26) < off(127) };
+}
+function skinGenFromPlaylist(p) {
+  if (!p || !skinGenFill() || p.width < 280 || p.height < 110) return null;
+  const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; return [c, g]; };
+  const [, sg] = canvas(p.width, p.height); sg.drawImage(p, 0, 0);
+  const px = sg.getImageData(0, 0, p.width, p.height).data;
+  const { grip, rows, titleUnder } = skinGenPlan((x, y) => { const i = (y * p.width + x) * 4; return [px[i], px[i + 1], px[i + 2]]; });
+  const draw = (w, h, f) => { const [c, g] = canvas(w, h); f(g); return c.toDataURL(); };
+  const put = (g, sx, sy, sw, sh, dx, dy) => g.drawImage(p, sx, sy, sw, sh, dx, dy, sw, sh);
+  const stretchRow = (g, y, dy, w) => { for (let x = 0; x < w; x += 25) put(g, 179, y, Math.min(25, w - x), 1, x, dy); };
+  const noScroll = (g, sx, sy, h, dx, dy) => { put(g, sx, sy, 5, h, dx, dy); put(g, sx + 13, sy, 7, h, dx + 5, dy); };   // 20 columns of a right edge without 5..12
+  const title = y0 => {   // (y0: 0 the active row, 21 the inactive one)
+    const w = titleUnder ? 100 : 25, under = titleUnder ? 26 : 127;
+    return {
+      L: draw(25, 20, g => put(g, 0, y0, 25, 20, 0, 0)),
+      F: draw(w, 20, g => { for (let x = 0; x < w; x += 25) put(g, 127, y0, 25, 14, x, 0); put(g, under, y0 + 14, w, 6, 0, 14); }),
+      R: draw(25, 20, g => { put(g, 153, y0, 25, 14, 0, 0); put(g, under, y0 + 14, 8, 6, 0, 14); put(g, 153, y0 + 14, 5, 6, 8, 14); noScroll(g, 158, y0 + 14, 6, 13, 14); }),
+    };
+  };
+  const a = title(0), n = title(21), H = rows.length;
+  const cut = {
+    gTL: a.L, gTF: a.F, gTR: a.R, gTLE: a.F, gTC: a.F, gTRE: a.F,
+    gTLi: n.L, gTFi: n.F, gTRi: n.R, gTLEi: n.F, gTCi: n.F, gTREi: n.F,
+    gL: draw(12, 29, g => put(g, 0, 42, 12, 29, 0, 0)),
+    gR: draw(12, 29, g => noScroll(g, 31, 42, 29, 0, 0)),
+    gB: draw(25, H, g => rows.forEach((y, i) => stretchRow(g, y, i, 25))),
+    gBL: draw(31, H, g => rows.forEach((y, i) => {
+      stretchRow(g, y, i, 31); put(g, 0, 72 + y, 11, 1, 0, i);
+      if (y >= 34) put(g, 11, 72 + y, 20, 1, 11, i);
+    })),
+    gBR: draw(35, H, g => rows.forEach((y, i) => {
+      stretchRow(g, y, i, 35);
+      if (y >= 34) put(g, 241, 72 + y, 15, 1, 0, i);
+      if (y >= grip) put(g, 256, 72 + y, 20, 1, 15, i);                                         // the grip's corner as drawn
+      else { put(g, 256, 72 + y, 5, 1, 23, i); put(g, 44, 42 + y % 29, 7, 1, 28, i); }           // above it: the line's corner, then the right edge
+    })),
+    gClose: draw(9, 9, g => put(g, 52, 42, 9, 9, 0, 0)),
+  };
+  return { cut, rows: H };
+}
+
 /* ---- wearing a skin */
 async function skinApply(name) {
   const bytes = await window.desktop.skins('read', name);
@@ -138,6 +201,7 @@ async function skinApply(name) {
   const eq = img.eqmain;
   col.eqLine = skinPixel(eq, 115, 294 + 9) || '#f0d020';
   const g = img.gen, p = img.pledit;
+  const fromPl = g ? null : skinGenFromPlaylist(p);
   const cut = {
     // playlist frame (pledit.bmp): active (top row) and inactive pieces
     plTL: skinCut(p, 0, 0, 25, 20), plTitle: skinCut(p, 26, 0, 100, 20), plTop: skinCut(p, 127, 0, 25, 20), plTR: skinCut(p, 153, 0, 25, 20),
@@ -145,20 +209,24 @@ async function skinApply(name) {
     plL: skinCut(p, 0, 42, 12, 29), plR: skinCut(p, 31, 42, 20, 29), plBL: skinCut(p, 0, 72, 125, 38), plBR: skinCut(p, 126, 72, 150, 38), plB: skinCut(p, 179, 0, 25, 38),
     plThumb: skinCut(p, 52, 53, 8, 18), plThumbOn: skinCut(p, 61, 53, 8, 18),
     // general windows (gen.bmp)
-    gTL: skinCut(g, 0, 0, 25, 20), gTLE: skinCut(g, 26, 0, 25, 20), gTC: skinCut(g, 52, 0, 25, 20), gTRE: skinCut(g, 78, 0, 25, 20), gTF: skinCut(g, 104, 0, 25, 20), gTR: skinCut(g, 130, 0, 25, 20),
-    gTLi: skinCut(g, 0, 21, 25, 20), gTLEi: skinCut(g, 26, 21, 25, 20), gTCi: skinCut(g, 52, 21, 25, 20), gTREi: skinCut(g, 78, 21, 25, 20), gTFi: skinCut(g, 104, 21, 25, 20), gTRi: skinCut(g, 130, 21, 25, 20),
-    gBL: skinCut(g, 0, 42, 125, 14), gBR: skinCut(g, 0, 57, 125, 14), gB: skinCut(g, 127, 72, 25, 14),
-    gL: skinCut(g, 127, 42, 11, 29), gR: skinCut(g, 139, 42, 8, 29), gClose: skinCut(g, 148, 42, 9, 9),
+    ...(g ? {
+      gTL: skinCut(g, 0, 0, 25, 20), gTLE: skinCut(g, 26, 0, 25, 20), gTC: skinCut(g, 52, 0, 25, 20), gTRE: skinCut(g, 78, 0, 25, 20), gTF: skinCut(g, 104, 0, 25, 20), gTR: skinCut(g, 130, 0, 25, 20),
+      gTLi: skinCut(g, 0, 21, 25, 20), gTLEi: skinCut(g, 26, 21, 25, 20), gTCi: skinCut(g, 52, 21, 25, 20), gTREi: skinCut(g, 78, 21, 25, 20), gTFi: skinCut(g, 104, 21, 25, 20), gTRi: skinCut(g, 130, 21, 25, 20),
+      gBL: skinCut(g, 0, 42, 125, 14), gBR: skinCut(g, 0, 57, 125, 14), gB: skinCut(g, 127, 72, 25, 14),
+      gL: skinCut(g, 127, 42, 11, 29), gR: skinCut(g, 139, 42, 8, 29), gClose: skinCut(g, 148, 42, 9, 9),
+    } : fromPl ? fromPl.cut : {}),
   };
   Object.assign(SKIN, { on: true, name, img, url, cut, colors: col, vis: skinVisColors(skinText(files['viscolor.txt'])) });
   const r = document.documentElement.style;
   for (const [k, u] of Object.entries(url)) r.setProperty('--sk-' + k, `url(${u})`);
   for (const [k, u] of Object.entries(cut)) if (u) r.setProperty('--sc-' + k, `url(${u})`);
   for (const [k, c] of Object.entries(col)) if (c) r.setProperty('--sk-c-' + k, c);
+  if (fromPl) r.setProperty('--sk-gfb', fromPl.rows);   // (the bottom's height, in the skin's pixels)
   let st = $('#skin-css'); if (!st) { st = document.createElement('style'); st.id = 'skin-css'; document.head.appendChild(st); }
   st.textContent = SKIN_CSS;
   document.body.classList.add('skinned');
-  document.body.classList.toggle('sk-gen', !!g && !!cut.gTL);
+  document.body.classList.toggle('sk-gen', !!cut.gTL);
+  document.body.classList.toggle('sk-genfill', !!fromPl);   // (the frame is made from the playlist's: skinGenFromPlaylist)
   document.body.classList.toggle('sk-pl', !!p && !!cut.plTL);
   document.body.classList.toggle('sk-eq', !!eq);
   document.body.classList.toggle('sk-ownlogo', !LS.get('skinBadge', false));
@@ -175,13 +243,19 @@ function setSkinBadge(on) {
   document.body.classList.toggle('sk-ownlogo', SKIN.on && !on);
   showMsg(on ? 'LOGO: SORANIX' : "LOGO: THE SKIN'S OWN", 1500);
 }
+// Settings > Frame the other windows like the playlist (for skins without a general-window picture)
+function setSkinGenFill(on) {
+  LS.set('skinGenFill', on);
+  if (SKIN.on) skinApply(LS.get('skin', '')).catch(() => {});
+  showMsg(on ? 'OTHER WINDOWS: FRAMED' : 'OTHER WINDOWS: PLAIN', 1500);
+}
 function skinOff(keepName) {
   if (!SKIN.on && !$('#skin-css')) return;
   for (const u of Object.values(SKIN.url)) URL.revokeObjectURL(u);
   const r = document.documentElement.style;
   for (const k of [...r]) if (k.startsWith('--sk-') || k.startsWith('--sc-')) r.removeProperty(k);
   $('#skin-css')?.remove();
-  document.body.classList.remove('skinned', 'sk-gen', 'sk-pl', 'sk-eq', 'sk-ownlogo');
+  document.body.classList.remove('skinned', 'sk-gen', 'sk-genfill', 'sk-pl', 'sk-eq', 'sk-ownlogo');
   Object.assign(SKIN, { on: false, name: '', img: {}, url: {}, cut: {}, colors: {}, vis: [] });
   if (typeof setLyricsTheme === 'function' && LS.get('lyrTheme', 'green') === 'skin') setLyricsTheme('skin', true);   // (shows Default)
   if (typeof setChatTheme === 'function' && (LS.get('chatTheme') || LS.get('lyrTheme', 'green')) === 'skin') setChatTheme('skin', true);
@@ -483,6 +557,45 @@ body.skinned.sk-gen :is(.win.lib,.win.dlg) > .title .tbtn[data-act=close],body.s
 body.skinned.sk-gen :is(.win.lib,.win.dlg) > .title .tbtn[data-act=close]:active,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tbtn[data-act=close]:active{background:var(--sc-gClose)}
 body.skinned.sk-gen :is(.win.lib,.win.dlg) > .title .tbtn:not([data-act=close]),body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tbtn:not([data-act=close]){right:14px;opacity:.4}
 body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .body{background:none}
+/* every window's title bar the size of Winamp's and the Equalizer's (their pictures are 14 rows): this generic frame's pieces are 20 rows,
+   of which the first 14 are the bar (rows 4 to 10, the stripes: where theirs are) and the frame's edge lines; cropped, not scaled, so no
+   row is dropped or doubled (scaled to .7 the lines were uneven). The panels are scaled like the classic windows, by --z, with the
+   same crisp pixels. The bars' ends where theirs are, the text in the middle (measured against them on a tablet, in screen pixels:
+   bars 29 to 982 of 1001, the letters 22 tall and 2 below the bars' middle line). Dialogs keep the 20-row frame. */
+body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title{height:14px;margin:0 -8.1px 0 -11px;padding:0 14.45px 0 17.05px}
+/* the panels' frames scaled by --z like the classic windows' (the frame's pieces z times larger, with crisp pixels), so their corners' resize
+   hatch is the size of Up Next's and the visualizer's, and the title bar spans the window as theirs does */
+body.skinned.sk-gen .win.lib{padding:0 calc(8px*var(--z,1)) calc(14px*var(--z,1)) calc(11px*var(--z,1));image-rendering:pixelated;
+  background-size:calc(125px*var(--z,1)) calc(14px*var(--z,1)),calc(125px*var(--z,1)) calc(14px*var(--z,1)),calc(25px*var(--z,1)) calc(14px*var(--z,1)),calc(11px*var(--z,1)) calc(29px*var(--z,1)),calc(8px*var(--z,1)) calc(29px*var(--z,1)),auto}
+body.skinned.sk-gen .win.lib > .title{zoom:var(--z,1);height:14px;margin:0 -8.1px 0 -11px;padding:0 14.45px 0 17.05px}
+body.skinned.sk-gen .win.lib > .title .tname,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname{height:14px;line-height:14px}
+/* the titles' letters: Tiny5 (vendor/tiny5.ttf, a pixel font, SIL OFL), its weight nearest Winamp's lettering (the page's own 3x5 pixel font
+   is thinner and narrower), 8.1 px = 6 rows tall, dimmed and softened as theirs are (their letters: grey 175,175,187 at the core, soft edges: .62 of the skin's text
+   colour over the bar, a blur of .2 px); the page's own pixel-font svg (.pxs) is hidden here */
+body.skinned.sk-gen .win.lib > .title .tname .pxs,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname .pxs{display:none}
+body.skinned.sk-gen .win.lib > .title .tname::after,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname::after{content:attr(data-txt);font:8.1px/1 SxTitle;display:inline-block;vertical-align:middle;position:relative;opacity:.62;filter:blur(.2px)}
+body.skinned.sk-gen #w-art > .title .tname{font-size:0}   /* (the artist's title is plain text: its letters are drawn from data-txt too) */
+body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname::after{top:1.5px}
+body.skinned.sk-gen .win.lib > .title .tname::after{top:0}
+/* the plate round the title's text (its end caps) takes the window's state like the bars do: a window without the focus is dim all through
+   (it was bright at the text and dim in the bars) */
+body.skinned.sk-gen .win.lib:not(.active) > .title .tname,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz):not(.active) .title .tname{
+  background:var(--sc-gTLEi) left top no-repeat,var(--sc-gTREi) right top no-repeat,var(--sc-gTCi) 0 0 repeat-x}
+/* the skin's frames draw their own resize hatch: the page's own light marks over it made a double one */
+body.skinned.sk-gen :is(.win.lib > .rz-rb,.classic:is(#w-eq,#w-qu,#w-vz) .plgrip),body.skinned.sk-pl #w-pl .plgrip{background:none}
+/* the playlist's title: the same 14 rows of its 20 */
+body.skinned.sk-pl #w-pl .title{height:14px}
+/* a skin without gen.bmp: the frame made from its playlist's (skinGenFromPlaylist, its sizes): 12-column sides, a bottom of --sk-gfb rows
+   (the grip's size decides it), and the title's 20 rows: the bar's 14 and the 6 under it with the top of the line round the content. The
+   bar's buttons where the playlist's are (its corner piece draws them) */
+body.skinned.sk-genfill :is(.win.lib,.win.dlg),body.skinned.sk-genfill .classic:is(#w-eq,#w-qu,#w-vz) .zoom{padding:0 12px calc(var(--sk-gfb)*1px) 12px}
+body.skinned.sk-genfill :is(.win.lib,.win.dlg) > .title,body.skinned.sk-genfill .classic:is(#w-eq,#w-qu,#w-vz) .title{height:20px;margin:0 -12px}
+body.skinned.sk-genfill .win.lib{padding:0 calc(12px*var(--z,1)) calc(var(--sk-gfb)*1px*var(--z,1)) calc(12px*var(--z,1));
+  background-size:calc(31px*var(--z,1)) calc(var(--sk-gfb)*1px*var(--z,1)),calc(35px*var(--z,1)) calc(var(--sk-gfb)*1px*var(--z,1)),calc(25px*var(--z,1)) calc(var(--sk-gfb)*1px*var(--z,1)),calc(12px*var(--z,1)) calc(29px*var(--z,1)),calc(12px*var(--z,1)) calc(29px*var(--z,1)),auto}
+body.skinned.sk-genfill :is(.win.lib,.win.dlg) > .title .tname,body.skinned.sk-genfill .classic:is(#w-eq,#w-qu,#w-vz) .title .tname{margin:0 auto;align-self:flex-start;height:14px;line-height:14px}
+body.skinned.sk-genfill :is(.win.lib,.win.dlg) > .title .tbtn,body.skinned.sk-genfill .classic:is(#w-eq,#w-qu,#w-vz) .title .tbtn{top:3px}
+body.skinned.sk-genfill :is(.win.lib,.win.dlg) > .title .tbtn[data-act=close],body.skinned.sk-genfill .classic:is(#w-eq,#w-qu,#w-vz) .title .tbtn[data-act=close],body.skinned.sk-genfill .win.dlg > .title .tbtn[data-x]{right:2px}
+body.skinned.sk-genfill :is(.win.lib,.win.dlg) > .title .tbtn:not([data-act=close]):not([data-x]),body.skinned.sk-genfill .classic:is(#w-eq,#w-qu,#w-vz) .title .tbtn:not([data-act=close]){right:12px}
 /* colours inside: lists, tables, buttons, boxes */
 body.skinned :is(.win.lib,.win.dlg),body.skinned :is(.win.lib,.win.dlg) .body{color:var(--sk-c-winText)}
 body.skinned .tree,body.skinned .tablewrap,body.skinned .treehead,body.skinned .upn-list,body.skinned .lyr-body .lyr-text,body.skinned .chat-body:not([class*="lyrth-"]) .chat-log,body.skinned .chat-body.lyrth-green .chat-log{background:var(--sk-c-itemBg);color:var(--sk-c-itemFg);border-color:var(--sk-c-divider)}
