@@ -190,7 +190,7 @@ function register(ipcMain, app, { icyTitle = icyTitleFetch, onStream = () => {} 
         if (off > 0 || !query) return { items: [], next: null };
         const uuid = extractRbUuid(query);
         if (uuid) {
-          const list = await api(`/json/stations/byuuid?uuids=${encodeURIComponent(uuid)}`).catch(() => []);
+          const list = await api(`/json/stations/byuuid?uuids=${encodeURIComponent(uuid)}`);
           return { items: stations(list), next: null };
         }
         if (/^https?:\/\//i.test(query)) {

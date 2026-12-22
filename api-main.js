@@ -19,6 +19,7 @@ const mcp = require('./mcp-main');
 
 const PORT = 8889;
 const COMMANDS = ['play', 'pause', 'toggle', 'stop', 'next', 'prev'];
+const COVER_MAX = 5 * 1024 * 1024;
 const VALUE_COMMANDS = ['volume', 'seek', 'shuffle', 'repeat'];
 const MAX_BODY = 4096;
 const MCP_MAX_BODY = 65536;   // (an MCP client says who it is and what it can do in every request)
@@ -96,7 +97,16 @@ async function route(req, { token, port, ask, version, lan = false }) {
     if (!r.ok) throw new ApiError(404, 'no_cover');
     const contentType = r.headers.get('content-type') || 'image/jpeg';
     if (!/^image\//i.test(contentType)) throw new ApiError(404, 'no_cover');
-    return { status: 200, raw: Buffer.from(await r.arrayBuffer()), contentType };
+    const parts = []; let size = 0;
+    try {
+      for await (const part of r.body) {
+        size += part.length;
+        if (size > COVER_MAX) break;   // (leaving the loop stops the download)
+        parts.push(part);
+      }
+    } catch { throw new ApiError(502, 'cover_fetch_failed'); }
+    if (size > COVER_MAX) throw new ApiError(502, 'cover_too_large');
+    return { status: 200, raw: Buffer.concat(parts), contentType };
   }
 
   let value;

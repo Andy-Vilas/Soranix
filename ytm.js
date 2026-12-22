@@ -944,7 +944,7 @@ async function ytSearch(q, filter = YT.searchTab || 'all', push = true) {
   setView(view, push);
   try {
     const f = filter === 'all' ? '' : filter;
-    const page = (tab, f) => ytCached(`q3:${tab}:${ask.toLowerCase()}`, YT_KEEP.search, () => ytCall('findPage', ask, f));
+    const page = (tab, f) => ytCached(`q3:${tab}:${tab === 'url' ? ask : ask.toLowerCase()}`, YT_KEEP.search, () => ytCall('findPage', ask, f));
     // YouTube Music's mixed "All" results have only about 15 songs and no next page: the Songs
     // results (the same saved answer as the Songs tab's) are asked for along with them and follow them
     const both = filter === 'all' && YT.svc === 'ytm';
