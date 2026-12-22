@@ -34,3 +34,33 @@ test('skin: text that can\'t be read on the tab: another colour that can', () =>
   assert.equal(on.tabOnText, '#000000');
   assert.ok(skinContrast(on.tabOnText, on.tabOnBg) >= 3);
 });
+
+// A skin without gen.bmp: the other windows' frame is made from the playlist's (skin.js, skinGenFromPlaylist). What it decides from
+// the playlist's pixels: where the resize grip starts (so the bottom keeps it whole and drops the empty rows above it), and which
+// stretch goes under the title bar (the one that continues the corner's line).
+const skinGenPlan = take('skin.js', /^function skinGenPlan\(at\) \{[\s\S]*?\n\}/m, 'skinGenPlan');
+// a playlist picture: black, with what's given drawn on it
+const pledit = (marks = {}) => (x, y) => marks[x + ',' + y] || [0, 0, 0];
+test('skin: no gen.bmp: the bottom keeps the line under the content, a row of band, and the grip from its first row', () => {
+  const marks = {};
+  for (let y = 24; y <= 32; y++) for (let x = 275 - (y - 24); x <= 275; x++) marks[x + ',' + (72 + y)] = [240, 220, 0];   // a yellow triangle (Technics)
+  const plan = skinGenPlan(pledit(marks));
+  assert.equal(plan.grip, 24);
+  assert.deepEqual(plan.rows, [0, 1, 2, 3, 4, ...Array.from({ length: 14 }, (_, i) => 24 + i)], '19 rows: 0..3, 4, 24..37');
+});
+test('skin: no gen.bmp: faint dithering in the corner is not a grip (a difference of 40 or less)', () => {
+  const marks = {};
+  for (let y = 14; y < 30; y++) marks['270,' + (72 + y)] = [y % 2 ? 30 : 0, 0, 30];
+  assert.equal(skinGenPlan(pledit(marks)).grip, 38, 'no grip: the bottom is the line, the band and nothing more');
+});
+test('skin: no gen.bmp: a grip that starts high (Konsole\'s hatch from row 14) is kept whole', () => {
+  const marks = { [`265,${72 + 14}`]: [0, 200, 0] };
+  assert.equal(skinGenPlan(pledit(marks)).grip, 14);
+});
+test('skin: no gen.bmp: under the title, the stretch that continues the corner\'s line', () => {
+  const teal = [24, 148, 148], grey = [107, 123, 132], marks = {};
+  for (let y = 14; y < 20; y++) { marks['24,' + y] = teal; marks['26,' + y] = teal; marks['127,' + y] = grey; }
+  assert.equal(skinGenPlan(pledit(marks)).titleUnder, true, 'Technics: the title piece (teal), not the tile (grey)');
+  for (let y = 14; y < 20; y++) marks['127,' + y] = teal;
+  assert.equal(skinGenPlan(pledit(marks)).titleUnder, false, 'the tile when it continues the corner as well');
+});

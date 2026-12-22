@@ -2539,6 +2539,7 @@ function settingsItems() {
     { label: `Global hotkeys (${keyName(GK.got.toggle) || 'Ctrl+Alt+Space'}, Ctrl+Alt+arrows), also in games`, check: LS.get('globalKeys', false), disabled: !window.desktop?.globalKeys, fn: () => setGlobalKeys(!LS.get('globalKeys', false)) },
     { label: 'Local API (for scripts and home automation)', disabled: !window.desktop?.api, sub: apiItems },
     { label: 'Song covers in the library lists', check: rowArt(), fn: () => setRowArt(!rowArt()) },
+    { label: "Frame the other windows like the playlist (skins without their own)", check: skinGenFill(), disabled: !SKIN.on, fn: () => setSkinGenFill(!skinGenFill()) },
     { label: "Soranix's logo on skins (off: the skin's own logo)", check: LS.get('skinBadge', false), disabled: !SKIN.on, fn: () => setSkinBadge(!LS.get('skinBadge', false)) },
     { label: 'Lyrics on the MilkDrop visualizer', check: VL.on, fn: () => setVisLyrics(!VL.on) },
     ...(YT.on ? [{ label: 'Comments on the MilkDrop visualizer', check: typeof CHAT !== 'undefined' && CHAT.mdOn, fn: () => typeof setMdComments === 'function' && setMdComments(!CHAT.mdOn) }] : []),
