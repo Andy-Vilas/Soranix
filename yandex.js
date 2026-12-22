@@ -571,7 +571,7 @@ setTimeout(async () => {
     btn.style.setProperty('right', '7px', 'important');
     btn.style.setProperty('top', '23px', 'important');
     btn.style.setProperty('bottom', 'auto', 'important');
-    btn.style.setProperty('z-index', '30', 'important');
+    btn.style.setProperty('z-index', '99', 'important');
   }
 
   function resetHeartRow() {
@@ -608,9 +608,7 @@ setTimeout(async () => {
           await ymApi(nextState ? 'like' : 'unlike', [tid]);
           currentLiked = nextState;
           btn.classList.toggle('liked', currentLiked);
-          btn.title = currentLiked
-            ? 'В «Liked songs» Yandex Music (нажмите, чтобы убрать)'
-            : 'Add to Liked songs Yandex Music';
+          btn.title = currentLiked ? 'Remove from Liked songs' : 'Add to Liked songs';
           if (typeof DB !== 'undefined' && DB.del) await DB.del('ym:liked').catch(() => {});
           if (typeof showMsg === 'function') {
             showMsg(currentLiked ? 'ДОБАВЛЕНО В «МНЕ НРАВИТСЯ» ЯНДЕКС МУЗЫКИ' : 'УБРАНО ИЗ «МНЕ НРАВИТСЯ» ЯНДЕКС МУЗЫКИ', 2200);
@@ -631,7 +629,7 @@ setTimeout(async () => {
     if (!btn) return;
 
     const isYmMode = typeof YT !== 'undefined' && YT.on && YT.svc === 'ym';
-    if (!isYmMode) {
+    if (!isYmMode) { btn.style.display = 'none';
       btn.classList.remove('visible');
       document.body.classList.remove('ym-heart-row');
       resetHeartRow();
@@ -640,7 +638,7 @@ setTimeout(async () => {
     }
 
     document.body.classList.add('ym-heart-row');
-    btn.classList.add('visible');
+    btn.style.removeProperty('display'); btn.classList.add('visible');
     layoutHeartRow(btn);
 
     const cur = (typeof S !== 'undefined' && S.track) || null;
@@ -662,9 +660,7 @@ setTimeout(async () => {
       if (lastCheckedId !== tid) return;
       currentLiked = Boolean(res && res.liked);
       btn.classList.toggle('liked', currentLiked);
-      btn.title = currentLiked
-        ? 'В «Liked songs» Yandex Music (нажмите, чтобы убрать)'
-        : 'Add to Liked songs Yandex Music';
+      btn.title = currentLiked ? 'Remove from Liked songs' : 'Add to Liked songs';
     } catch {}
   }
 
@@ -1082,4 +1078,7 @@ window.ymOpenWaveSettings = async function ymOpenWaveSettings() {
 (function(){if(window.__ymI18nPatch)return;window.__ymI18nPatch=1;const t=s=>window.I18n?.t(s)||s;setInterval(()=>{document.querySelectorAll('#w-ymwave .ym-w-label,#w-ymwave .led-btn span,#w-ymwave .btn,#ym-wave-cfg-btn').forEach(el=>{const raw=el.dataset.ymRaw||(el.dataset.ymRaw=el.textContent.trim());const tr=t(raw);if(el.textContent!==tr)el.textContent=tr});const wt=document.querySelector('#w-ymwave .tname');if(wt){const tr=t('My Wave').toUpperCase();if(wt.textContent!==tr)wt.textContent=tr}},400)})();
 (function(){if(window.__ymTreeI18n)return;window.__ymTreeI18n=1;const t=s=>window.I18n?.t(s)||s;setInterval(()=>{document.querySelectorAll('.tnode,[data-node]').forEach(el=>{const k=el.dataset.node;if(['ymwave','ymartists','ymalbums','ytliked'].includes(k)){const map={ymwave:'My Wave',ymartists:'Favorite artists',ymalbums:'Favorite albums',ytliked:'Liked songs'};const tr=t(map[k]);if(el.textContent.trim()!==tr)el.textContent=tr}});const hb=document.getElementById('ym-heart-btn');if(hb&&hb.title){const raw=hb.dataset.rawTitle||(hb.dataset.rawTitle=hb.title);const tr=t(raw);if(hb.title!==tr)hb.title=tr}},400)})();
 (function(){if(window.__ymScopeColors)return;window.__ymScopeColors=1;const sync=()=>{const on=!!(typeof YT==='object'&&YT&&YT.on&&YT.svc==='ym');document.documentElement.style.setProperty('--ym-accent',on?'#FFCC00':'');document.documentElement.classList.toggle('ym-active',on)};sync();setInterval(sync,250);const st=document.createElement('style');st.id='ym-color-scope-guard';st.textContent='html:not(.ym-active) #ym-lyrics-contrast-fix,html:not(.ym-active) #ym-led-fix{display:none!important}html:not(.ym-active) .lyr-line,html:not(.ym-active) .lyr-line .w{color:revert!important;-webkit-text-fill-color:revert!important;background-image:revert!important}';document.head.appendChild(st);const toggleSheets=()=>{const on=document.documentElement.classList.contains('ym-active');['ym-lyrics-contrast-fix','ym-led-fix'].forEach(id=>{const el=document.getElementById(id);if(el)el.disabled=!on})};setInterval(toggleSheets,250)})();
-(function(){if(window.__ymStrictSheetGate)return;window.__ymStrictSheetGate=1;const apply=()=>{const on=!!(typeof YT==='object'&&YT&&YT.on&&YT.svc==='ym');document.querySelectorAll('style').forEach(st=>{if(st.id==='ym-color-scope-guard'||st.id==='ym-wave-resize-css-v4')return;const txt=st.textContent||'';if(txt.includes('.led-btn')||txt.includes('.lyr-line')||txt.includes('--ym-accent')){st.disabled=!on}});if(!on){document.querySelectorAll('.led-btn i, .led-btn.on i').forEach(i=>{i.style.removeProperty('background');i.style.removeProperty('background-color');i.style.removeProperty('box-shadow');i.style.removeProperty('filter')})}};apply();setInterval(apply,200)})();
+(function(){if(window.__ymStrictSheetGate)return;window.__ymStrictSheetGate=1;const apply=()=>{const on=!!(typeof YT==='object'&&YT&&YT.on&&YT.svc==='ym');document.querySelectorAll('style').forEach(st=>{if(!st.id||!st.id.startsWith('ym-')||st.id==='ym-color-scope-guard'||st.id==='ym-wave-resize-css-v4'||st.id==='ym-main-heart-style')return;const txt=st.textContent||'';if(txt.includes('.led-btn')||txt.includes('.lyr-line')||txt.includes('--ym-accent')){st.disabled=!on}});if(!on){document.querySelectorAll('.led-btn i, .led-btn.on i').forEach(i=>{i.style.removeProperty('background');i.style.removeProperty('background-color');i.style.removeProperty('box-shadow');i.style.removeProperty('filter')})}};apply();setInterval(apply,200)})();
+(function(){if(window.__ymHeartSafe)return;window.__ymHeartSafe=1;const st=document.createElement('style');st.id='ym-heart-safe';st.textContent='body.ym-heart-row #tog-shuf,body.ym-heart-row #tog-rep{width:auto!important;min-width:0!important;padding:revert!important;letter-spacing:normal!important}#ym-main-heart{position:absolute!important;right:7px!important;top:23px!important;left:auto!important;bottom:auto!important;width:13px!important;min-width:13px!important;height:13px!important;padding:0!important;background:transparent!important;border:none!important;box-shadow:none!important;z-index:40!important;align-items:center;justify-content:center;display:none}#ym-main-heart.visible{display:flex!important}#ym-main-heart svg{width:10px;height:10px;display:block}';document.head.appendChild(st);setInterval(()=>{const b=document.getElementById('ym-main-heart'),m=document.getElementById('w-main');if(!b||!m)return;const host=m.querySelector('.zoom')||m;if(b.parentNode!==host)host.appendChild(b);b.style.setProperty('left','auto','important');b.style.setProperty('right','7px','important');b.style.setProperty('top','23px','important');b.style.setProperty('bottom','auto','important')},150)})();
+(function(){if(window.__ymCvGold)return;window.__ymCvGold=1;const st=document.createElement('style');st.id='ym-cv-gold';st.textContent='body.svc-ym #timecv,body.svc-ym #viscv{filter:grayscale(1) sepia(1) saturate(4.5) hue-rotate(8deg) brightness(1.05)!important}';document.head.appendChild(st)})();
+(function(){if(window.__ymHeartSkinColor)return;window.__ymHeartSkinColor=1;const pick=()=>{if(typeof SKIN==='object'&&SKIN&&SKIN.on){const sc=SKIN.colors||{};const direct=sc.normal||sc.text||sc.selected||'';if(direct)return direct;const m=document.getElementById('w-main');if(m){const mr=m.getBoundingClientRect();const els=[...m.querySelectorAll('*')].filter(el=>{if(el.id==='ym-main-heart'||el.closest('#ym-main-heart')||el.children.length>0)return false;const r=el.getBoundingClientRect();return r.width>=30&&r.height>=6&&(r.top-mr.top)<55&&(el.textContent||'').trim().length>=3});if(els.length){const col=getComputedStyle(els[0]).color;if(col&&col!=='rgba(0, 0, 0, 0)')return col}}}return '#FFCC00'};setInterval(()=>{const b=document.getElementById('ym-main-heart');if(!b)return;const svg=b.querySelector('svg'),path=b.querySelector('path');if(!svg)return;const col=pick();const targets=path?[svg,path]:[svg];if(b.classList.contains('liked')){targets.forEach(el=>{el.style.setProperty('fill',col,'important');el.style.setProperty('stroke','rgba(0,0,0,0.45)','important')});svg.style.setProperty('filter','none','important');svg.style.setProperty('opacity','1','important')}else{targets.forEach(el=>{el.style.setProperty('fill','none','important');el.style.setProperty('stroke',col,'important')});svg.style.setProperty('filter','none','important');svg.style.setProperty('opacity','0.7','important')}},250)})();
