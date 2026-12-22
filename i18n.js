@@ -100,6 +100,8 @@
   }
   function translateAttribute(el, name) {
     if (isUserContent(el) || !el.hasAttribute(name) || (name === 'aria-label' && el.dataset.txt !== undefined)) return;
+    // (data-txt: only the titles skins draw from it; elsewhere it's what the pixel font shows now)
+    if (name === 'data-txt' && !el.matches('.win.lib > .title .tname')) return;
     const value = el.getAttribute(name);
     const stateKey = `@${name}`;
     let state = cache.get(el) || {};
@@ -109,15 +111,16 @@
     cache.set(el, state);
     if (value !== state[stateKey].rendered) { applying = true; el.setAttribute(name, state[stateKey].rendered); applying = false; }
   }
+  const ATTRS = ['title', 'placeholder', 'aria-label', 'alt', 'data-txt'];
   function visit(root) {
     if (!root) return;
     if (root.nodeType === Node.TEXT_NODE) return translateText(root);
     if (root.nodeType !== Node.ELEMENT_NODE && root.nodeType !== Node.DOCUMENT_NODE) return;
-    if (root.nodeType === Node.ELEMENT_NODE) for (const a of ['title', 'placeholder', 'aria-label', 'alt']) translateAttribute(root, a);
+    if (root.nodeType === Node.ELEMENT_NODE) for (const a of ATTRS) translateAttribute(root, a);
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let n; while ((n = walker.nextNode())) translateText(n);
-    if (root.querySelectorAll) root.querySelectorAll('[title],[placeholder],[aria-label],[alt]').forEach(el => {
-      for (const a of ['title', 'placeholder', 'aria-label', 'alt']) translateAttribute(el, a);
+    if (root.querySelectorAll) root.querySelectorAll('[title],[placeholder],[aria-label],[alt],.win.lib > .title .tname[data-txt]').forEach(el => {
+      for (const a of ATTRS) translateAttribute(el, a);
     });
   }
   async function setLanguage(next) {
@@ -183,7 +186,7 @@
       else if (r.type === 'attributes') translateAttribute(r.target, r.attributeName);
       else for (const n of r.addedNodes) visit(n);
     }
-  }).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder', 'aria-label', 'alt'] });
+  }).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
   document.addEventListener('DOMContentLoaded', () => {
     document.documentElement.lang = language;
     visit(document.body);

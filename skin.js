@@ -574,7 +574,9 @@ body.skinned.sk-gen .win.lib > .title .tname,body.skinned.sk-gen .classic:is(#w-
    colour over the bar, a blur of .2 px); the page's own pixel-font svg (.pxs) is hidden here */
 body.skinned.sk-gen .win.lib > .title .tname .pxs,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname .pxs{display:none}
 body.skinned.sk-gen .win.lib > .title .tname::after,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname::after{content:attr(data-txt);font:8.1px/1 SxTitle;display:inline-block;vertical-align:middle;position:relative;opacity:.62;filter:blur(.2px)}
-body.skinned.sk-gen #w-art > .title .tname{font-size:0}   /* (the artist's title is plain text: its letters are drawn from data-txt too) */
+body.skinned.sk-gen .win.lib > .title .tname{font-size:0}   /* (these titles are plain text without a skin; here their letters are drawn from data-txt) */
+/* only the frame has crisp pixels: covers and other pictures inside are drawn smoothly, as without a skin */
+body.skinned.sk-gen .win.lib > :not(.title){image-rendering:auto}
 body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname::after{top:1.5px}
 body.skinned.sk-gen .win.lib > .title .tname::after{top:0}
 /* the plate round the title's text (its end caps) takes the window's state like the bars do: a window without the focus is dim all through
