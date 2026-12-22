@@ -17,6 +17,8 @@ const WEB = {
   nd: { name: 'Navidrome', up: 'NAVIDROME', pre: 'nd:', row: 'nd', cls: 'svc-nd', color: '#B07CFF', snap: true, logo: 'ndLogo2', logoColor: '#B07CFF', queue: 'myQueueND', liked: 'Starred songs', edit: true, likeOn: 'Star on Navidrome', likeOff: 'Unstar' },
   // Plex Media Server (plex.js), gold
   px: { name: 'Plex', up: 'PLEX', pre: 'px:', row: 'px', cls: 'svc-px', color: '#E5A00D', snap: true, logo: 'pxLogo4', logoColor: '#E5A00D', logoColor2: '#1A1A1A', queue: 'myQueuePX', liked: 'Top rated songs', edit: true, likeOn: 'Rate 5 stars on Plex', likeOff: 'Clear Plex rating' },
+  // Jellyfin (jellyfin.js), blue; its logo purple and blue
+  jf: { name: 'Jellyfin', up: 'JELLYFIN', pre: 'jf:', row: 'jf', cls: 'svc-jf', color: '#00A4DC', snap: true, logo: 'jfLogo1', logoColor: '#AA5CC3', logoColor2: '#00A4DC', queue: 'myQueueJF', liked: 'Favorite songs', edit: true, likeOn: 'Add to Jellyfin favorites', likeOff: 'Remove from favorites' },
   // Radio Browser (radio.js), mint-teal
   rb: { name: 'Radio', up: 'RADIO', pre: 'rb:', row: 'rb', cls: 'svc-rb', color: '#2EE6A8', snap: true, logo: 'rbLogo1', logoColor: '#2EE6A8', queue: 'myQueueRB', liked: 'Favorite stations', edit: false, likeOn: 'Save to Favorite stations', likeOff: 'Remove from Favorite stations' },
   // Pandora (stations, USA only: pandora.js), blue
@@ -39,6 +41,7 @@ WEB.lf.volFrom = 195; WEB.lf.volTo = 165;
 WEB.nd.volFrom = WEB.nd.hue; WEB.nd.volTo = 300;   // (Navidrome: violet to magenta)
 WEB.rb.volFrom = WEB.rb.hue; WEB.rb.volTo = 195;   // (Radio: mint to cyan)
 WEB.px.volFrom = WEB.px.hue; WEB.px.volTo = 22;    // (Plex: gold to amber)
+WEB.jf.volFrom = WEB.jf.hue; WEB.jf.volTo = 285;   // (Jellyfin: blue to purple)
 WEB.pd.volFrom = WEB.pd.hue; WEB.pd.volTo = 190;   // (Pandora: blue to cyan)
 WEB.ti.volFrom = WEB.ti.hue; WEB.ti.volTo = 205;   // (TuneIn: teal to sky blue)
 const W = () => WEB[YT.svc];
@@ -144,7 +147,7 @@ const SC_LOCAL = {
 const SC_WINDOW = new Set(['signin', 'verify', 'logout', 'show', 'hide', 'stop', 'warm']);
 const scRoute = (fn, args) => (fn in SC_LOCAL ? Promise.resolve().then(() => SC_LOCAL[fn](...args))
   : SC_WINDOW.has(fn) ? window.desktop.sc(fn, args) : window.desktop.scapi(fn, args));
-const webCall = (svc, fn, ...args) => (svc === 'sc' ? scRoute(fn, args) : svc === 'nd' ? ndRoute(fn, args) : svc === 'px' ? pxRoute(fn, args) : svc === 'rb' ? rbRoute(fn, args) : svc === 'pd' ? pdRoute(fn, args) : svc === 'ti' ? tiRoute(fn, args) : window.desktop.ytm(fn, args))
+const webCall = (svc, fn, ...args) => (svc === 'sc' ? scRoute(fn, args) : svc === 'nd' ? ndRoute(fn, args) : svc === 'px' ? pxRoute(fn, args) : svc === 'jf' ? jfRoute(fn, args) : svc === 'rb' ? rbRoute(fn, args) : svc === 'pd' ? pdRoute(fn, args) : svc === 'ti' ? tiRoute(fn, args) : window.desktop.ytm(fn, args))
   .catch(e => {
     const msg = String(e?.message || e).replace(/^Error invoking remote method '\w+': (Error: )?/, '');
     // SoundCloud wants its human check (or is blocking): Verify SoundCloud shows up in the library
@@ -152,10 +155,10 @@ const webCall = (svc, fn, ...args) => (svc === 'sc' ? scRoute(fn, args) : svc ==
     throw new Error(msg);
   });
 const ytCall = (fn, ...args) => webCall(YT.svc, fn, ...args);
-// the service a row belongs to ('sp' Spotify, 'yt' YouTube Music, 'sc' SoundCloud, 'lf' Local player, 'nd' Navidrome, 'px' Plex, 'rb' Radio, 'pd' Pandora, 'ti' TuneIn), and the one playing
-const svcOfRow = t => { const u = t?.uri || ''; return /^ytm:/.test(u) ? 'yt' : /^sc:/.test(u) ? 'sc' : /^file:/.test(u) ? 'lf' : /^nd:/.test(u) ? 'nd' : /^px:/.test(u) ? 'px' : /^rb:/.test(u) ? 'rb' : /^pd:/.test(u) ? 'pd' : /^ti:/.test(u) ? 'ti' : 'sp'; };
+// the service a row belongs to ('sp' Spotify, 'yt' YouTube Music, 'sc' SoundCloud, 'lf' Local player, 'nd' Navidrome, 'px' Plex, 'jf' Jellyfin, 'rb' Radio, 'pd' Pandora, 'ti' TuneIn), and the one playing
+const svcOfRow = t => { const u = t?.uri || ''; return /^ytm:/.test(u) ? 'yt' : /^sc:/.test(u) ? 'sc' : /^file:/.test(u) ? 'lf' : /^nd:/.test(u) ? 'nd' : /^px:/.test(u) ? 'px' : /^jf:/.test(u) ? 'jf' : /^rb:/.test(u) ? 'rb' : /^pd:/.test(u) ? 'pd' : /^ti:/.test(u) ? 'ti' : 'sp'; };
 const curRow = () => (YT.on ? W().row : 'sp');
-const ROW_SVC = { sp: 'spotify', yt: 'ytm', sc: 'sc', lf: 'lf', nd: 'nd', px: 'px', rb: 'rb', pd: 'pd', ti: 'ti' }, SVC_NAME = { spotify: 'Spotify', ytm: 'YouTube Music', sc: 'SoundCloud', lf: 'Local player', nd: 'Navidrome', px: 'Plex', rb: 'Radio', pd: 'Pandora', ti: 'TuneIn' };
+const ROW_SVC = { sp: 'spotify', yt: 'ytm', sc: 'sc', lf: 'lf', nd: 'nd', px: 'px', jf: 'jf', rb: 'rb', pd: 'pd', ti: 'ti' }, SVC_NAME = { spotify: 'Spotify', ytm: 'YouTube Music', sc: 'SoundCloud', lf: 'Local player', nd: 'Navidrome', px: 'Plex', jf: 'Jellyfin', rb: 'Radio', pd: 'Pandora', ti: 'TuneIn' };
 
 /* ---------- choosing the service ---------- */
 // how long a switch took, from the click until the new service can play (in the log)
@@ -189,7 +192,7 @@ function svcDialog(title, body) {
   for (const k of Object.keys(SVC_CLS)) if (WEB[k]) redLogoUrl(url => { const i = back.querySelector(`[data-s="${k}"] .svc-logo`); if (i) i.style.backgroundImage = `url(${url})`; }, k);
   return { back, close: () => { others.forEach(el => el.inert = false); back.remove(); } };
 }
-const SVC_CLS = { spotify: 'svc-sp', ytm: 'svc-yt', sc: 'svc-sc', nd: 'svc-nd', px: 'svc-px', rb: 'svc-rb', pd: 'svc-pd', ti: 'svc-ti', lf: 'svc-lf' };   // in the questions' order
+const SVC_CLS = { spotify: 'svc-sp', ytm: 'svc-yt', sc: 'svc-sc', nd: 'svc-nd', px: 'svc-px', jf: 'svc-jf', rb: 'svc-rb', pd: 'svc-pd', ti: 'svc-ti', lf: 'svc-lf' };   // in the questions' order
 const svcName = k => SVC_SWITCH.find(x => x[0] === k)[2];
 const svcSave = list => { LS.set('svcShow', list); LS.set('svcKnown', SVC_SWITCH.map(x => x[0])); };
 /* "Which services do you use?": once after installing or updating Soranix, and again only when an
@@ -297,6 +300,7 @@ function serviceMenu() {
     { label: 'Local player (your PC)', check: cur === 'lf', disabled: !window.desktop?.lf, fn: () => cur !== 'lf' && switchService('lf') },
     { label: 'Navidrome (your server)', check: cur === 'nd', disabled: !window.desktop?.ndapi, fn: () => cur !== 'nd' && switchService('nd') },
     { label: 'Plex (your server)', check: cur === 'px', disabled: !window.desktop?.pxapi, fn: () => cur !== 'px' && switchService('px') },
+    { label: 'Jellyfin (your server)', check: cur === 'jf', disabled: !window.desktop?.jfapi, fn: () => cur !== 'jf' && switchService('jf') },
     { label: 'Radio (radio-browser.info)', check: cur === 'rb', disabled: !window.desktop?.rbapi, fn: () => cur !== 'rb' && switchService('rb') },
     { label: 'Pandora (USA only)', check: cur === 'pd', disabled: !window.desktop?.pdapi, fn: () => cur !== 'pd' && switchService('pd') },
     { label: 'TuneIn (radio)', check: cur === 'ti', disabled: !window.desktop?.tiapi, fn: () => cur !== 'ti' && switchService('ti') },
@@ -310,6 +314,7 @@ function serviceMenu() {
 // service > Services to show picks which of them show, here and in "Choose your music"
 const SVC_SWITCH = [
   ['px', 'PLEX', 'Plex', 'Play your Plex Media Server'],
+  ['jf', 'JELLYFIN', 'Jellyfin', 'Play your Jellyfin server'],
   ['nd', 'NAVIDROME', 'Navidrome', 'Play your Navidrome server'],
   ['rb', 'RADIO', 'Radio', 'Play live online radio (radio-browser.info)'],
   ['spotify', 'SPOTIFY', 'Spotify', 'Play Spotify'],
@@ -418,7 +423,7 @@ function redTheme() {
     for (const r of rules) {
       if (r.cssRules && !r.selectorText) { scan(r.cssRules); continue; }   // @media and the like
       // the logo is tinted as a whole below (recolouring its rules too would hide the picture)
-      if (!r.selectorText || !r.style || /\.badge|#acct|svc-sp|svc-yt|svc-sc|svc-nd|svc-px|svc-rb|svc-pd|svc-ti/.test(r.selectorText)) continue;   // (mixed playlists keep each service's colour)
+      if (!r.selectorText || !r.style || /\.badge|#acct|svc-sp|svc-yt|svc-sc|svc-nd|svc-px|svc-jf|svc-rb|svc-pd|svc-ti/.test(r.selectorText)) continue;   // (mixed playlists keep each service's colour)
       const decl = [];
       // a rule with green in it is copied whole (its other parts too), so the red copies
       // override each other in the same order as the originals do
@@ -797,7 +802,7 @@ function ytTreeHead() {
   $('#treehead').innerHTML =
     `<div class="th-top"><span class="th-title">${W().name}</span>${thToggles()}` +
     `<button class="btn sm th-plus" id="th-refresh" title="Load your playlists again">⟳</button>` +
-    (W().edit && (!['nd', 'px'].includes(YT.svc) || YT.signedIn) ? `<button class="btn sm th-plus" id="th-new" title="New ${W().name} playlist">+</button>` : '') + `</div>`;
+    (W().edit && (!['nd', 'px', 'jf'].includes(YT.svc) || YT.signedIn) ? `<button class="btn sm th-plus" id="th-new" title="New ${W().name} playlist">+</button>` : '') + `</div>`;
   $('#th-refresh').onclick = () => ytLoadPlaylists(true);
   thTogglesWire();
   if ($('#th-new')) $('#th-new').onclick = () => scNewPlaylist([]);
@@ -812,13 +817,14 @@ function ytRenderTree() {
     // (TuneIn: no playlists or account, its directory to browse instead)
     ...(YT.svc === 'rb' ? [['ytliked', W().liked]]
       : YT.svc === 'ti' ? [['ytliked', W().liked], ...tiTreeNodes()]
-      : YT.signedIn ? [['ytliked', W().liked], ...(YT.svc === 'nd' ? ndTreeNodes() : YT.svc === 'px' ? pxTreeNodes() : []),
+      : YT.signedIn ? [['ytliked', W().liked], ...(YT.svc === 'nd' ? ndTreeNodes() : YT.svc === 'px' ? pxTreeNodes() : YT.svc === 'jf' ? jfTreeNodes() : []),
         // (Pandora: your stations, Shuffle above them; sorted as you chose, recently played first at first)
         ...(YT.svc === 'pd' ? (st => [['grp', 'Stations' + (st.length ? ` (${st.length})` : '')], ...pdSorted(st, pdSortNow(), LS.get('pdPlayedAt', {})).map(p => ['ytpl:' + p.id, p.name, 1])])(YT.playlists.filter(p => !p.quickMix))
           : [['grp', 'Playlists' + (YT.playlists.length ? ` (${YT.playlists.length})` : '')], ...YT.playlists.map(p => ['ytpl:' + p.id, p.name, 1])])]
       // (SoundCloud: its own sign-in refuses Soranix's built-in browser, so a token from your browser)
       : YT.svc === 'sc' ? [['scsignin', 'Sign in to SoundCloud'], ['scpaste', 'Sign in with authorized token']]
         : YT.svc === 'nd' ? [['ndlogin', 'Connect to your server']]
+        : YT.svc === 'jf' ? [['jflogin', 'Connect to your server']]
           : YT.svc === 'px' ? [['pxsignin', 'Sign in with Plex.tv'], ['pxlogin', 'Connect with Server URL & Token']]
             : YT.svc === 'pd' ? [['pdlogin', 'Sign in to Pandora']]
             : [['ytlogin', 'Sign in to ' + W().name]]),
@@ -871,6 +877,8 @@ async function ytOpenNode(id) {
   if (id === 'ndlogin') return ndConnect();
   if (id === 'pdlogin') return pdConnect();
   if (id.startsWith('ndstar')) return ndOpenStarred(id);
+  if (id === 'jflogin') return jfConnect();
+  if (id.startsWith('jfstar')) return jfOpenStarred(id);
   if (id === 'pxsignin') return pxPinConnect();
   if (id === 'pxlogin') return pxConnect();
   if (id.startsWith('pxstar')) return pxOpenStarred(id);
@@ -911,7 +919,7 @@ async function ytOpenNode(id) {
   }
   if (id === 'ytshow') return ytCall('show');
   if (id === 'ytlogout') {
-    if (!(await winConfirm(`Log out of ${W().name}${YT.account ? ' (' + YT.account + ')' : ''}?\n\nYour ${{ sc: 'SoundCloud sign-in', nd: 'Navidrome login', px: 'Plex login', pd: 'Pandora login' }[YT.svc] || 'Google sign-in'} in Soranix is removed; you can sign in again from the library.`, { title: 'LOG OUT', ok: 'Log out' }))) return;
+    if (!(await winConfirm(`Log out of ${W().name}${YT.account ? ' (' + YT.account + ')' : ''}?\n\nYour ${{ sc: 'SoundCloud sign-in', nd: 'Navidrome login', px: 'Plex login', jf: 'Jellyfin login', pd: 'Pandora login' }[YT.svc] || 'Google sign-in'} in Soranix is removed; you can sign in again from the library.`, { title: 'LOG OUT', ok: 'Log out' }))) return;
     await ytCall('logout').catch(() => {});
     for (const k of await DB.keys()) if (k.startsWith(YT.svc + ':') && /^\w+:(liked|playlists|pl:|account)/.test(k)) await DB.del(k);   // your lists go with the account
     Object.assign(YT, { signedIn: false, account: '', playlists: [] });
@@ -940,7 +948,7 @@ async function ytSearch(q, filter = YT.searchTab || 'all', push = true) {
   // search commands (artist:"Name"...): their words are searched, and the results kept to what was
   // asked. Stations are searched by the words alone
   const cmd = SEARCHCMD.parse(q), ask = cmd.any ? cmd.words : q, checks = cmd.any && kind !== 'playlist' && !/^(rb|ti|pd)$/.test(YT.svc);
-  const view = { node: 'ytsearch', title: 'Search: ' + q, sub: W().name, kind, rows: [], loading: true, tabs: YT.svc === 'sc' ? SC_TABS : YT.svc === 'nd' ? ND_TABS : YT.svc === 'px' ? PX_TABS : YT.svc === 'rb' ? RB_TABS : YT.svc === 'ti' ? TI_TABS : YT.svc === 'pd' ? [['playlists', 'Start a station']] : YT_TABS, tabKey: filter, onTab: k => ytSearch(q, k, false) };
+  const view = { node: 'ytsearch', title: 'Search: ' + q, sub: W().name, kind, rows: [], loading: true, tabs: YT.svc === 'sc' ? SC_TABS : YT.svc === 'nd' ? ND_TABS : YT.svc === 'px' ? PX_TABS : YT.svc === 'jf' ? JF_TABS : YT.svc === 'rb' ? RB_TABS : YT.svc === 'ti' ? TI_TABS : YT.svc === 'pd' ? [['playlists', 'Start a station']] : YT_TABS, tabKey: filter, onTab: k => ytSearch(q, k, false) };
   setView(view, push);
   try {
     const f = filter === 'all' ? '' : filter;
@@ -1006,7 +1014,7 @@ async function ytHome() {
     const cur = () => st[+view.tabKey];
     // sections with a "More" page use it; the others (Listen again: your history; the rest: fresh
     // picks from YouTube Music) add what's new, until there's nothing new
-    view.canMore = () => { const c = cur(); return (YT.svc === 'ytm' || YT.svc === 'nd' || YT.svc === 'px' || YT.svc === 'rb') && !!c && !c.busy && !c.done && (c.more ? (c.opened ? !!c.next : true) : true); };
+    view.canMore = () => { const c = cur(); return (YT.svc === 'ytm' || YT.svc === 'nd' || YT.svc === 'px' || YT.svc === 'jf' || YT.svc === 'rb') && !!c && !c.busy && !c.done && (c.more ? (c.opened ? !!c.next : true) : true); };
     view.onMore = async () => {
       const c = cur(); if (!c || c.busy || !view.canMore()) return;
       c.busy = true; renderView(); libStatus('Loading more...');
@@ -1238,6 +1246,7 @@ function webItemLink(r) {
   if (YT.svc === 'sc') return String(r.id).startsWith('urn:') ? '' : 'https://soundcloud.com' + r.id;
   if (YT.svc === 'nd') return ndLink(r);
   if (YT.svc === 'px') return pxLink(r);
+  if (YT.svc === 'jf') return jfLink(r);
   if (YT.svc === 'pd' || YT.svc === 'ti') return '';   // (Pandora's stations have no public page)
   return r.type === 'playlist' ? 'https://music.youtube.com/playlist?list=' + r.id : 'https://music.youtube.com/browse/' + r.id;
 }
@@ -1365,7 +1374,7 @@ function scLikeItems(r) {
   if (!W()?.edit || !YT.signedIn || !['playlist', 'album'].includes(r.type) || String(r.id).startsWith('urn:')) return [];
   const have = YT.playlists.find(p => p.id === r.id);
   if (have?.own) return scOwnItems(have);
-  if (YT.svc === 'nd' || YT.svc === 'px') return [];   // (Navidrome/Plex: other people's playlists can't be liked)
+  if (YT.svc === 'nd' || YT.svc === 'px' || YT.svc === 'jf') return [];   // (Navidrome/Plex/Jellyfin: other people's playlists can't be liked)
   return ['-', have ? { label: 'Unlike on SoundCloud (remove from library)', fn: () => scLikePlaylist(r, false) }
     : { label: 'Like on SoundCloud (save to library)', key: 'L', fn: () => scLikePlaylist(r, true) }];
 }
@@ -1396,7 +1405,7 @@ function webContainerMenu(r) {
     { label: 'Add to Soranix playlist', key: 'E', fn: withSongs(t => { const n = plAdd(t, false); showMsg(`ADDED ${songs(n).toUpperCase()} TO PLAYLIST`); }) },
     sxFavItem(sxItemOf(r)),
     r.type === 'artist' && { label: 'Artist info (Wikipedia)', fn: () => openWebArtist({ name: r.name, img: r.imgLarge || r.img, id: r.id }) },
-    ...(YT.svc === 'nd' ? ndStarItems(r) : YT.svc === 'px' ? pxStarItems(r) : YT.svc === 'pd' ? pdStationItems(r) : scLikeItems(r)),
+    ...(YT.svc === 'nd' ? ndStarItems(r) : YT.svc === 'px' ? pxStarItems(r) : YT.svc === 'jf' ? jfStarItems(r) : YT.svc === 'pd' ? pdStationItems(r) : scLikeItems(r)),
     window.desktop?.dl && r.type !== 'artist' && YT.svc !== 'pd' && YT.svc !== 'ti' && { label: 'Download...', fn: withSongs(t => downloadSongs(t, r.name)) },
     link && '-',
     link && { label: `Copy ${W().name} link`, fn: () => copyText(link, 'LINK') },
