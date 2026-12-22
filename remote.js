@@ -85,7 +85,16 @@
       if (!d.ready()) return { error: 'player_not_ready' };
       let rows;
       try { rows = await d.load(item.svc, item); } catch (e) { return { error: 'could_not_load', message: String(e?.message || e) }; }
-      if (!rows?.length) return { error: 'nothing_to_play' };
+      if (!rows?.length) {
+        // a Spotify playlist or album whose songs can't be listed (Spotify's own "This Is..." lists, someone else's playlists: its Web API
+        // won't give them to an app): played as the library's Play does, by the list itself. (Shuffle is the player's own state, not asked here.)
+        if (item.svc === 'spotify' && (item.kind === 'playlist' || item.kind === 'album') && d.playContext) {
+          await d.playContext('spotify:' + item.kind + ':' + item.id);
+          recentAdd(item);
+          return {};
+        }
+        return { error: 'nothing_to_play' };
+      }
       if (shuffle) { rows = d.shuffle(rows); start = 0; }
       await d.playRows(rows, start);
       recentAdd(item, item.kind === 'station' ? null : start, item.kind === 'station' ? null : rows);
@@ -169,6 +178,7 @@
     services: () => { const have = root.desktop?.services; return svcShown().filter(k => !have || have.includes(k)); },
     ready: () => (YT.on ? !!YT.ready : !!(S.deviceId || (typeof spfOn === 'function' && spfOn()))),
     load: (svc, it) => (svc === 'spotify' ? spotifyRows(it) : webRows(svc, it)),
+    playContext: uri => playBody({ context_uri: uri }),
     playRows: (rows, i) => { playing = true; try { return playList(rows, i); } finally { playing = false; } },
     // (a switch from the library's Favorites or Recent: back there once the other service is ready,
     //  not on that service's start page)

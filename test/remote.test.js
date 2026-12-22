@@ -206,6 +206,25 @@ test('play: the playing service\'s list, fresh, from where asked; kept in Recent
   same(p.deps.ls.get('sxRecent').map(x => [x.id, x.index]), [['PL1', 1]]);
 });
 
+test('play: a Spotify playlist whose songs can\'t be listed (Spotify\'s own) is played by the list itself, and kept in Recent', async () => {
+  const p = player({ current: 'spotify', lists: {} });
+  p.deps.playContext = async uri => { p.did.push(['context', uri]); };
+  p.remote = create(p.deps);
+  same(await p.cmd('play_item', { item: { svc: 'spotify', kind: 'playlist', id: '37i9dQZF1DZ06evO4bEkUM', name: 'This Is Paramore' } }), {});
+  same(p.did, [['load', 'spotify', 'playlist', '37i9dQZF1DZ06evO4bEkUM'], ['context', 'spotify:playlist:37i9dQZF1DZ06evO4bEkUM']]);
+  same(p.deps.ls.get('sxRecent').map(x => x.id), ['37i9dQZF1DZ06evO4bEkUM']);
+  same(await p.cmd('play_item', { item: { svc: 'spotify', kind: 'album', id: 'AL1', name: 'A' } }), {});
+  same(p.did.at(-1), ['context', 'spotify:album:AL1']);
+});
+
+test('play: an empty list of another kind (not a Spotify playlist) is still nothing to play', async () => {
+  const p = player({ current: 'spotify', lists: {} });
+  p.deps.playContext = async () => { p.did.push(['context']); };
+  p.remote = create(p.deps);
+  same(await p.cmd('play_item', { item: { svc: 'spotify', kind: 'liked', id: 'liked' } }), { error: 'nothing_to_play' });
+  assert.ok(!p.did.some(x => x[0] === 'context'));
+});
+
 test('play: shuffled', async () => {
   const p = player({ current: 'ytm', lists: { 'liked:liked': [{ id: 'a' }, { id: 'b' }] } });
   await p.cmd('play_item', { item: { svc: 'ytm', kind: 'liked', id: 'liked' }, shuffle: true });
